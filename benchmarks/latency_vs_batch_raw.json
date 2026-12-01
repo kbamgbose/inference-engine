@@ -1,0 +1,657 @@
+{
+  "schema_version": 1,
+  "metadata": {
+    "model_id": "openai-community/gpt2",
+    "model_revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+    "dtype": "torch.float32",
+    "device": "cuda",
+    "gpu_name": "NVIDIA GeForce RTX 4090",
+    "python": "3.12.3",
+    "torch": "2.8.0+cu129",
+    "transformers": "5.24.1",
+    "torch_cuda_build": "12.9",
+    "prompt_utf8_sha256": "bbaff4d2ecd5892d4a442b0f53131641bf6e6f284761dd20fc0664bc97145762",
+    "prompt_tokens": 5,
+    "max_new_tokens": 10,
+    "warmup_runs": 3,
+    "measured_trials": 20,
+    "batch_sizes": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
+    "decoding": "greedy, EOS stopping disabled for fixed work",
+    "timing": "prepared input through synchronized generation; excludes loading, tokenization, text decoding, and between-trial idle time",
+    "percentile_method": "linear interpolation at index (n - 1) * q"
+  },
+  "results": [
+    {
+      "batch_size": 1,
+      "trials": [
+        {
+          "generation_seconds": 0.11076395900454372,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.11124889701022767,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.11148072799551301,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.1126849870197475,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10764885900425725,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07825671401224099,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07821279199561104,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07809210900450125,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07795131398597732,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07898257300257683,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07899676699889824,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07960313602234237,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07833418197697029,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07860528098535724,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.0790632470161654,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07918534401687793,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07888096797978505,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07885775697650388,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.0784433730004821,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.07806966299540363,
+          "generated_tokens": 10,
+          "peak_cuda_allocated_bytes": 509850112,
+          "peak_cuda_reserved_bytes": 557842432
+        }
+      ]
+    },
+    {
+      "batch_size": 2,
+      "trials": [
+        {
+          "generation_seconds": 0.1098101690004114,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10811658800230362,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10764694501995109,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10747522002202459,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10750582598848268,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10727485502138734,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10600528499344364,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10700855200411752,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10880290900240652,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.1074512840132229,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10868822698830627,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10770039798808284,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.1090190089889802,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10885210600099526,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10771917400415987,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10997118501109071,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10821315000066534,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10814378299983218,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.10987875499995425,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        },
+        {
+          "generation_seconds": 0.1076488450053148,
+          "generated_tokens": 20,
+          "peak_cuda_allocated_bytes": 510913024,
+          "peak_cuda_reserved_bytes": 557842432
+        }
+      ]
+    },
+    {
+      "batch_size": 4,
+      "trials": [
+        {
+          "generation_seconds": 0.08029497801908292,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.0831933589943219,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.07944328599842265,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.07951692599453963,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.0793746079725679,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.07914366599288769,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.08003782399464399,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.07901929397485219,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.07948453800054267,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.07893144100671634,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.07915259202127345,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.07893912997678854,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.07962061601574533,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.08625635999487713,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.08193049402325414,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.08434244597447105,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.08316697398549877,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.08593176698195748,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.08368515901383944,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        },
+        {
+          "generation_seconds": 0.08805001998553053,
+          "generated_tokens": 40,
+          "peak_cuda_allocated_bytes": 513291264,
+          "peak_cuda_reserved_bytes": 562036736
+        }
+      ]
+    },
+    {
+      "batch_size": 8,
+      "trials": [
+        {
+          "generation_seconds": 0.11855797201860696,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.1255063439894002,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.1189824290049728,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.12034875500830822,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.08742580699617974,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.09399712801678106,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.07981127098901197,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.08112980399164371,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.08161967300111428,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.08102140101254918,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.08221504199900664,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.0814705989905633,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.081465911003761,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.08414721800363623,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.08318479399895296,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.0820260829932522,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.08755774499149993,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.08918522199383005,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.0829326210077852,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        },
+        {
+          "generation_seconds": 0.07844174301135354,
+          "generated_tokens": 80,
+          "peak_cuda_allocated_bytes": 518848000,
+          "peak_cuda_reserved_bytes": 566231040
+        }
+      ]
+    },
+    {
+      "batch_size": 16,
+      "trials": [
+        {
+          "generation_seconds": 0.11013050997280516,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.1111077590030618,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07958234701072797,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07884632801869884,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.08010233601089567,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.0788370949740056,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07903907200670801,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07938472798559815,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.08021348301554099,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07914027298102155,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07893148399307393,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07906993801589124,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.08035093400394544,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07932000301661901,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07906652198289521,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07936391999828629,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07972228500875644,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07941534201381728,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.07973687900812365,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        },
+        {
+          "generation_seconds": 0.08066889800829813,
+          "generated_tokens": 160,
+          "peak_cuda_allocated_bytes": 530656256,
+          "peak_cuda_reserved_bytes": 591396864
+        }
+      ]
+    }
+  ],
+  "complete": true
+}
