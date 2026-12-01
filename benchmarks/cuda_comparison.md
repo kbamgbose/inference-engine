@@ -103,17 +103,17 @@ python -m inference_engine.summarize_benchmark benchmarks/cuda_uncached.json
 python -m inference_engine.summarize_benchmark benchmarks/cuda_cached.json
 ```
 
-## Next investigation
+## Profiling follow-up
 
-Profiling remains unfinished. A future focused Nsight Systems capture should
-distinguish loading, warm-up, prefill, and decode before attributing timeline gaps.
-The session's original reports were blocked from GitHub because they contained
-a RunPod API key; they are not evidence used for this comparison. Future captures
-must disable environment collection (`--discard-environment=true`) and be checked
-before sharing. That option addresses environment capture, not every possible
-source of sensitive trace content.
+The separate [Nsight Systems profiling report](cuda_profile.md) records one
+profiler-attached request per mode, including the prefill/decode ranges, kernel
+launches, and kernel-free gaps. Its request timings are diagnostic and must not
+replace the unprofiled twenty-trial results above. The traces show many short
+gaps between kernels but do not assign those gaps to launch overhead or establish
+hardware saturation. Nsight Compute could not collect memory or stall counters
+on the Pod, so intra-kernel memory stalls remain unmeasured.
 
-Use the timeline to select further measurements, including Nsight Compute for
-specific kernels if needed. No conclusion about hardware saturation, launch
-overhead, or memory stalls is established by the benchmark alone. Fixed batching,
-concurrent scheduling, and quantization remain later experiments.
+Raw traces are retained outside the repository for inspection before sharing.
+Fixed batching, concurrent scheduling, and quantization remain later
+experiments; this batch-size-one baseline cannot predict their throughput or
+tail latency.

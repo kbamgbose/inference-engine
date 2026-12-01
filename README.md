@@ -23,8 +23,10 @@ CPU is the default. Optional backend selections:
 
 MPS requires supported Apple hardware and PyTorch support. CUDA requires a
 compatible NVIDIA GPU, driver, and CUDA-enabled PyTorch installation. An
-unavailable requested backend fails explicitly. The future benchmarking target
-is a rented CUDA GPU; no cloud provisioning is part of this repository.
+unavailable requested backend fails explicitly. A rented RTX 4090 was used for
+the saved [CUDA benchmark](benchmarks/cuda_comparison.md) and
+[profiling report](benchmarks/cuda_profile.md); no cloud provisioning is part
+of this repository.
 
 ## What runs
 
@@ -144,11 +146,12 @@ calls instead of treating range width as GPU execution time.
 Labels are disabled by default and saved reports record `nvtx_enabled`. Keep
 baseline performance runs unprofiled and without `--nvtx`. The disabled path uses
 a no-op Python context manager; enabling labels adds instrumentation overhead.
-Future Nsight Systems captures should include `--trace=cuda,nvtx` and launch
-with the restricted environment in `scripts/profile_cuda.sh`. Labels contain
-only phase names and counters, but other trace content still needs review
-before sharing. Local tests can verify
-label nesting with mocked NVTX calls; actual trace visibility requires CUDA.
+The focused Nsight Systems captures used `--trace=cuda,nvtx` and the restricted
+environment in `scripts/profile_cuda.sh`. Their findings and limits are in the
+[profiling report](benchmarks/cuda_profile.md). Labels contain only phase names
+and counters, but other trace content still needs review before sharing. Local
+tests can verify label nesting with mocked NVTX calls; actual trace visibility
+requires CUDA.
 
 | Metric | Definition |
 | --- | --- |
@@ -177,11 +180,12 @@ bash scripts/profile_cuda.sh cached --dry-run
 bash scripts/profile_cuda.sh uncached --dry-run
 ```
 
-Dry runs only print the command. During a later GPU session, activate the project
-environment and run `bash scripts/profile_cuda.sh cached` (or `uncached`). The
-script uses `python` from that environment; `PROFILE_PYTHON` can select another
-interpreter. It does not provision a Pod or install dependencies. The model must
-be cached or downloadable on the execution host.
+Dry runs only print the command. On a configured CUDA host, activate the project
+environment and run `bash scripts/profile_cuda.sh cached` (or `uncached`) to
+repeat the capture. The script uses `python` from that environment;
+`PROFILE_PYTHON` can select another interpreter. It does not provision a Pod or
+install dependencies. The model must be cached or downloadable on the execution
+host.
 
 The fixed workload matches the single-request comparison: pinned GPT-2 FP32,
 prompt `The capital of France is`, ten output tokens, three warm-ups, one trial.
@@ -216,14 +220,18 @@ and a prompt already at capacity. They exercise the actual script loop but do
 not validate real model numerics or GPU memory counters.
 
 Real GPT-2 CPU and MPS runs have been checked locally with the same ten-token
-continuation. CUDA execution and allocator peaks still require validation on
-CUDA hardware. On that hardware, run with `--device cuda` and verify successful
-generation and reported peaks before drawing performance conclusions.
+continuation. CUDA generation and allocator peaks were checked on an RTX 4090.
+The [CUDA comparison](benchmarks/cuda_comparison.md) records three warm-ups and
+twenty measured requests per cache mode, with empirical p50/p99 and throughput;
+the separate [profiling report](benchmarks/cuda_profile.md) interprets one
+Nsight Systems capture per mode. Nsight Compute could not access GPU performance
+counters on that Pod, so intra-kernel memory stalls were not measured.
 
-This is a checked baseline with optional warm-up, not a controlled performance
-study: offline trial aggregation is available, but batching and concurrency are not. Diagnostic
-assertions and scalar transfers add overhead. Run without Python's `-O` flag,
-which would remove assertions and change the measured work. Device-wide
-synchronization and allocator peaks are unsuitable for independent attribution
-to concurrent requests. Model revision and dependencies are not exactly pinned;
-record those, hardware, dtype, and workload before comparing future runs.
+These are controlled single-request, batch-size-one measurements, not a
+concurrent-serving study. Batching, queueing, and service tail latency remain
+unmeasured. Diagnostic assertions and scalar transfers add overhead. Run without
+Python's `-O` flag, which would remove assertions and change the measured work.
+Device-wide synchronization and allocator peaks are unsuitable for independent
+attribution to concurrent requests. Dependencies are not exactly pinned by the
+package metadata; record their versions, the model revision, hardware, dtype,
+and workload when reproducing or extending the results.

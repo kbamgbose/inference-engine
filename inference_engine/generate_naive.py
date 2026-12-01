@@ -36,7 +36,7 @@ def prefill(model, prompt_ids):
 def decode_step(model, token_ids, cache):
     """Process one uncached token per sequence using the existing KV cache.
 
-    For our single unpadded request, token_ids has shape [1, 1]. The model
+    Token IDs have shape [B, 1] for B active, unpadded sequences. The model
     updates the cache in place and returns logits plus the updated cache.
     The caller supplies evaluation/inference mode and handles token selection.
     """
