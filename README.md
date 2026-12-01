@@ -24,9 +24,10 @@ CPU is the default. Optional backend selections:
 MPS requires supported Apple hardware and PyTorch support. CUDA requires a
 compatible NVIDIA GPU, driver, and CUDA-enabled PyTorch installation. An
 unavailable requested backend fails explicitly. A rented RTX 4090 was used for
-the saved [CUDA benchmark](benchmarks/cuda_comparison.md) and
-[profiling report](benchmarks/cuda_profile.md); no cloud provisioning is part
-of this repository.
+the saved [single-request CUDA benchmark](benchmarks/cuda_comparison.md),
+[profiling report](benchmarks/cuda_profile.md), and
+[fixed-batch CUDA benchmark](benchmarks/latency_vs_batch.md); no cloud
+provisioning is part of this repository.
 
 ## What runs
 
@@ -227,8 +228,8 @@ the separate [profiling report](benchmarks/cuda_profile.md) interprets one
 Nsight Systems capture per mode. Nsight Compute could not access GPU performance
 counters on that Pod, so intra-kernel memory stalls were not measured.
 
-These are controlled single-request, batch-size-one measurements, not a
-concurrent-serving study. Batching, queueing, and service tail latency remain
+The fixed-batch benchmark measures synchronized groups of identical requests,
+not concurrent-serving arrivals. Queueing and service tail latency remain
 unmeasured. Diagnostic assertions and scalar transfers add overhead. Run without
 Python's `-O` flag, which would remove assertions and change the measured work.
 Device-wide synchronization and allocator peaks are unsuitable for independent

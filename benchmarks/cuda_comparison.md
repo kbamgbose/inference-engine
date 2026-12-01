@@ -114,6 +114,7 @@ hardware saturation. Nsight Compute could not collect memory or stall counters
 on the Pod, so intra-kernel memory stalls remain unmeasured.
 
 Raw traces are retained outside the repository for inspection before sharing.
-Fixed batching, concurrent scheduling, and quantization remain later
+The separate [fixed-batch CUDA benchmark](latency_vs_batch.md) measures groups
+of identical requests. Concurrent scheduling and quantization remain later
 experiments; this batch-size-one baseline cannot predict their throughput or
 tail latency.
