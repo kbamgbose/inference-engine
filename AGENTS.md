@@ -35,6 +35,18 @@ frontier-lab staff-engineer-level understanding, starting from first principles.
   files using clickable links, in suggested reading order. State what the user
   should look for in each file to understand the change. If no code changed,
   identify the relevant existing files and make that clear.
+- After each code change, describe every changed file, the important logic and
+  invariants, how the change was validated, and what remains in the current
+  milestone. Make the distinction between implemented behavior and planned
+  behavior explicit.
+- For a multi-step milestone, keep a project checklist as the source of truth
+  for completed, current, and remaining steps. Report from that checklist each
+  turn. If the scope or order changes, identify the change and its reason
+  explicitly instead of silently rewording the remaining work.
+- Use the repo-local [Socratic engineering skill](.agents/skills/socratic-engineering/SKILL.md)
+  for each engine feature or coherent milestone. Track its six stages in the
+  project plan without treating a stage or milestone as blanket authorization
+  for later implementation steps.
 
 The initial artifact is `inference_engine/generate_naive.py`: prompt, tokenize,
 full-prefix forward, final-position logits, greedy next token, append, repeat.
