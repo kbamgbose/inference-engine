@@ -21,6 +21,57 @@ def tiny_model(*, positions: int = 12) -> GPT2LMHeadModel:
 
 
 class IterationRunnerTests(unittest.TestCase):
+    def test_equal_length_prefills_share_forward_then_keep_independent_caches(self):
+        model = tiny_model()
+        runner = IterationRunner(model, max_active=3, max_pending=3)
+        prompts = {
+            "A": torch.tensor([[1, 2, 3]], dtype=torch.long),
+            "B": torch.tensor([[4, 5]], dtype=torch.long),
+            "C": torch.tensor([[6, 7, 8]], dtype=torch.long),
+        }
+        budgets = {"A": 3, "B": 2, "C": 3}
+        for request_id, prompt in prompts.items():
+            runner.submit(
+                request_id, prompt, max_new_tokens=budgets[request_id],
+                eos_token_id=None,
+            )
+
+        forward_batch_sizes = []
+
+        def record_forward(_model, _args, kwargs, _output):
+            forward_batch_sizes.append(kwargs["input_ids"].shape[0])
+
+        hook = model.register_forward_hook(record_forward, with_kwargs=True)
+        first = runner.run_iteration()
+        hook.remove()
+        self.assertEqual(forward_batch_sizes, [2, 1])
+        self.assertEqual({request_id for request_id, _ in first.emitted}, set(prompts))
+
+        a_cache = runner._requests["A"].cache
+        c_cache = runner._requests["C"].cache
+        self.assertIsNot(a_cache, c_cache)
+        self.assertEqual(a_cache.get_seq_length(), 3)
+        self.assertEqual(c_cache.get_seq_length(), 3)
+        self.assertNotEqual(
+            a_cache.layers[0].keys.untyped_storage().data_ptr(),
+            c_cache.layers[0].keys.untyped_storage().data_ptr(),
+        )
+
+        completed = list(first.completed)
+        while (result := runner.run_iteration()) is not None:
+            completed.extend(result.completed)
+        self.assertEqual({r.request_id for r in completed}, set(prompts))
+        for result in completed:
+            baseline = generate_tokens(
+                model, prompts[result.request_id],
+                max_new_tokens=budgets[result.request_id], use_kv_cache=True,
+                eos_token_id=None, request_start=perf_counter(),
+            )
+            self.assertEqual(
+                result.generated_ids,
+                tuple(baseline.output_ids[0, prompts[result.request_id].shape[1]:].tolist()),
+            )
+
     def test_arrival_during_forward_waits_and_completed_slot_is_reused(self):
         model = tiny_model()
         runner = IterationRunner(model, max_active=2, max_pending=2)

@@ -3,7 +3,8 @@
 import argparse
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, DynamicCache
+from transformers.cache_utils import DynamicLayer
 
 from inference_engine.batch_inputs import pack_equal_length_prompts
 from inference_engine.batch_state import BatchProgress
@@ -37,6 +38,31 @@ def prefill_batch_once(model, prompt_batch: torch.Tensor) -> tuple[torch.Tensor,
     assert cache is not None
     assert cache.get_seq_length() == prompt_batch.shape[1]
     return next_token_ids, cache
+
+
+def split_dynamic_cache_rows(cache: DynamicCache) -> tuple[DynamicCache, ...]:
+    """Give each row of a plain GPT-2 DynamicCache independent KV storage.
+
+    Copies keys and values on their current device. Sliding, static, offloaded,
+    and hybrid caches need different handling and are deliberately unsupported.
+    """
+    if not isinstance(cache, DynamicCache) or not cache.layers:
+        raise TypeError("Expected a populated DynamicCache")
+    if cache.offloading or any(type(layer) is not DynamicLayer for layer in cache.layers):
+        raise TypeError("Only non-offloaded, plain DynamicCache layers are supported")
+    batch_size = cache.layers[0].keys.shape[0]
+    if any(
+        layer.keys.shape[0] != batch_size or layer.values.shape[0] != batch_size
+        for layer in cache.layers
+    ):
+        raise ValueError("Cache layers disagree on batch size")
+    return tuple(
+        DynamicCache(
+            (layer.keys[row:row + 1].clone(), layer.values[row:row + 1].clone())
+            for layer in cache.layers
+        )
+        for row in range(batch_size)
+    )
 
 
 def decode_batch_once(

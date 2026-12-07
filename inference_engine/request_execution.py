@@ -13,8 +13,8 @@ class RequestExecution:
     """Own one request's KV cache and its next, not-yet-forwarded token.
 
     The caller owns the prompt tensor and must not mutate it. Calls to `step`
-    are serialized by the scheduler. This deliberately executes one request
-    at a time; dynamic GPU batching is a later step.
+    are serialized by the scheduler. `step` executes one request at a time;
+    a grouped prefill can pass its row through `accept_model_output` instead.
     """
 
     request_id: str
@@ -78,6 +78,17 @@ class RequestExecution:
             selected_ids, cache = decode_batch_once(
                 model, self.pending_token, self.cache
             )
+        return self.accept_model_output(selected_ids, cache)
+
+    def accept_model_output(self, selected_ids: torch.Tensor, cache: object) -> int:
+        """Record one model result; the selected ID is not yet in `cache`."""
+        if self.stop_reason is not None:
+            raise RuntimeError("Request has already finished")
+        if selected_ids.shape != (1, 1) or selected_ids.device != self.prompt_ids.device:
+            raise ValueError("Expected one selected token on the prompt device")
+        expected_cached_positions = self.prompt_ids.shape[1] + len(self.generated_ids)
+        if cache.get_seq_length() != expected_cached_positions:
+            raise ValueError("Cache length does not match forwarded prefix")
         selected_id = selected_ids[:, 0].tolist()[0]
         self.progress.record([selected_id])
         self.cache = cache
