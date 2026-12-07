@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import torch
 
+from inference_engine.generate_batch import prefill_batch_once, split_dynamic_cache_rows
 from inference_engine.iteration_scheduler import (
     IterationPlan, IterationScheduler, ScheduledRequest,
 )
@@ -25,7 +26,7 @@ class IterationResult:
 
 
 class IterationRunner:
-    """Connect boundary scheduling to serial, single-request model forwards.
+    """Batch equal-length prefills; decode requests still run serially.
 
     The caller serializes access. A failed model forward propagates and leaves
     the scheduler's iteration in flight; recovery is a later milestone.
@@ -61,14 +62,39 @@ class IterationRunner:
         emitted: list[tuple[str, int]] = []
         completed: list[CompletedRequest] = []
         completed_ids: list[str] = []
-        for phase, requests in (("prefill", plan.prefill), ("decode", plan.decode)):
-            for request in requests:
-                state = self._requests[request.request_id]
-                if (state.cache is None) != (phase == "prefill"):
-                    raise RuntimeError("Scheduler phase disagrees with request cache")
-                selected_id = state.step(self.model)
+        prefill_groups: dict[tuple[int, torch.device], list[ScheduledRequest]] = {}
+        for request in plan.prefill:
+            state = self._requests[request.request_id]
+            if state.cache is not None:
+                raise RuntimeError("Scheduler phase disagrees with request cache")
+            key = (request.prompt_tokens, state.prompt_ids.device)
+            prefill_groups.setdefault(key, []).append(request)
+
+        for (prompt_length, device), group in prefill_groups.items():
+            if device != self.model.device:
+                raise ValueError("Prompt IDs and model must be on the same device")
+            if len(group) == 1 or prompt_length >= self.model.config.max_position_embeddings:
+                results = (
+                    (request, self._requests[request.request_id].step(self.model))
+                    for request in group
+                )
+            else:
+                batch = torch.cat(
+                    [self._requests[request.request_id].prompt_ids for request in group],
+                    dim=0,
+                )
+                selected_ids, batched_cache = prefill_batch_once(self.model, batch)
+                row_caches = split_dynamic_cache_rows(batched_cache)
+                results = (
+                    (request, self._requests[request.request_id].accept_model_output(
+                        selected_ids[row:row + 1], row_caches[row]
+                    ))
+                    for row, request in enumerate(group)
+                )
+            for request, selected_id in results:
                 if selected_id is not None:
                     emitted.append((request.request_id, selected_id))
+                state = self._requests[request.request_id]
                 if state.stop_reason is not None:
                     completed_ids.append(request.request_id)
                     completed.append(CompletedRequest(
@@ -76,6 +102,21 @@ class IterationRunner:
                         generated_ids=state.generated_ids,
                         stop_reason=state.stop_reason,
                     ))
+
+        for request in plan.decode:
+            state = self._requests[request.request_id]
+            if state.cache is None:
+                raise RuntimeError("Scheduler phase disagrees with request cache")
+            selected_id = state.step(self.model)
+            if selected_id is not None:
+                emitted.append((request.request_id, selected_id))
+            if state.stop_reason is not None:
+                completed_ids.append(request.request_id)
+                completed.append(CompletedRequest(
+                    request_id=request.request_id,
+                    generated_ids=state.generated_ids,
+                    stop_reason=state.stop_reason,
+                ))
 
         self.scheduler.end_iteration(completed_ids)
         for request_id in completed_ids:
