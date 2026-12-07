@@ -40,9 +40,17 @@ missing; do not retroactively declare a stage complete.
    is not evidence of independent mastery.
 6. **Publish and move on.** Once the learner can independently explain the
    mechanism, defend trade-offs, predict failure/performance behavior, and
-   interpret benchmark evidence at a hiring-relevant level, prepare a concise
-   artifact that makes the work reviewable. Publish only to the destination and
-   extent the user authorizes; then move to the next milestone.
+   interpret benchmark evidence at a hiring-relevant level, preserve the
+   smallest useful code, test, benchmark, or documentation artifact. Publish
+   only to the destination and extent the user authorizes; then move on.
+
+This is a solo-owned repository. When publishing is authorized, a normal
+commit and direct push is the default. Do not propose or require a pull request
+as a milestone gate, create a new Markdown file solely for closeout, or add a
+review ceremony when there is no external reviewer. Use a pull request when the
+user explicitly asks for one or when contributing to an external repository.
+An earlier plan's PR wording is not a standing requirement: check the current
+branch and merged state before acting, and do not reopen completed work.
 
 Treat stage completion as evidence-based, not a ceremonial checkbox. Some
 understanding and validation happen during building, but do not skip the
