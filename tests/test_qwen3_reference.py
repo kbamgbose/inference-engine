@@ -10,6 +10,7 @@ import torch
 from transformers import Qwen3Config, Qwen3ForCausalLM
 
 from inference_engine.qwen3_cache_parity import compare_case
+from inference_engine.qwen3_layer_diagnostic import capture_last_token_layers, compare_layers
 from inference_engine.qwen3_reference import FIXTURES, load_fixtures, run_reference
 
 
@@ -75,6 +76,37 @@ class Qwen3ReferenceTests(unittest.TestCase):
         result = compare_case(model, [8, 9, 10], generated[:3], corrupted)
         self.assertFalse(result["passed"])
         self.assertGreater(result["steps"][1]["logit_violations"], 0)
+
+    def test_layer_diagnostic_captures_matching_positions_and_detects_first_change(self):
+        torch.manual_seed(7)
+        config = Qwen3Config(
+            vocab_size=64, hidden_size=64, intermediate_size=128,
+            num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=2,
+            head_dim=16, max_position_embeddings=64,
+        )
+        config._attn_implementation = "eager"
+        model = Qwen3ForCausalLM(config).eval()
+        prompt = torch.tensor([[8, 9, 10]])
+        with torch.inference_mode():
+            prefill = model(input_ids=prompt, use_cache=True, logits_to_keep=1)
+            pending_id = int(prefill.logits[0, -1].argmax())
+            _, cached = capture_last_token_layers(
+                model, torch.tensor([[pending_id]]),
+                cache=prefill.past_key_values, use_cache=True,
+            )
+            _, full = capture_last_token_layers(model, torch.tensor([[8, 9, 10, pending_id]]))
+        self.assertEqual(list(cached), [0, 1])
+        self.assertTrue(all(cached[i]["position"] == full[i]["position"] == 3 for i in cached))
+        # Different matrix shapes can differ even on CPU; test the comparator
+        # against identical captured states rather than assuming bitwise parity.
+        self.assertEqual(compare_layers(cached, cached)["first_layer_with_nonidentical_output"], None)
+
+        changed = {index: dict(row) for index, row in cached.items()}
+        changed[0]["output"] = cached[0]["output"].clone()
+        changed[0]["output"][0] += 1
+        report = compare_layers(cached, changed)
+        self.assertEqual(report["first_layer_with_nonidentical_output"], 0)
+        self.assertGreater(report["layers"][0]["output_max_abs_error"], 0)
 
 
 if __name__ == "__main__":
