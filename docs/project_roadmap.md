@@ -31,9 +31,9 @@ Milestone 2 uses
 [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) at model and tokenizer
 revision `b968826d9c46dd6066d109eabc6255188de91218`. The repository is
 public and Apache-2.0 licensed. This pin identifies the weights, configuration,
-and tokenizer artifacts; runtime library versions and the reference backend
-will be frozen with the correctness contract before a GPU experiment. Do not
-substitute `main` or a newer revision in a comparison run.
+and tokenizer artifacts; the recorded H100 run freezes the reference backend
+and runtime library versions for direct comparison. Do not substitute `main`
+or a newer revision in a comparison run.
 
 The [pinned configuration](https://huggingface.co/Qwen/Qwen3-8B/blob/b968826d9c46dd6066d109eabc6255188de91218/config.json)
 has 36 layers, 32 query heads, 8 key/value heads, head dimension 128, and BF16
@@ -51,8 +51,7 @@ serving workload, use `enable_thinking=False` explicitly and keep the rendered
 prompt, stopping rules, and decoding policy identical in our runtime and the
 reference. Greedy token matching is a numerical correctness check, not a
 claim about quality with thinking-mode greedy decoding. The GPU, prompt suite,
-precision/error tolerance, and reference backend remain open until the
-milestone 2 correctness contract is agreed.
+precision/error tolerance, and reference backend are specified below.
 
 ## Current evidence
 
@@ -67,6 +66,10 @@ milestone 2 correctness contract is agreed.
 - The detailed GPT-2 status lives in
   [continuous_batching_plan.md](continuous_batching_plan.md). Existing code and
   tests are prototype evidence, not proof of modern-model serving capability.
+- The pinned Qwen3 BF16 reference produced full logits and greedy IDs for
+  19-, 534-, and 2,073-token prompts on an H100. The saved tensors reproduce
+  every reported ID and cache length. This is correctness evidence, not a
+  latency or serving-throughput measurement.
 
 GPT-2 prototype closeout status:
 
@@ -79,7 +82,7 @@ GPT-2 prototype closeout status:
 | Socratic assessment | Passed 2026-12-06: independently predicted iteration membership, slot reuse, per-request cache ownership, and cached-position/pending-token state for staggered A/B/C requests. The final selected token's cache boundary was clarified in feedback. |
 | Publish | Complete: the prototype closeout was merged in PR #1 on 2026-12-06. This solo repository now uses direct commits/pushes by default. |
 
-## Milestone 2: Qwen3 reference, reference-runner build step
+## Milestone 2: Qwen3 BF16 reference
 
 The first oracle is the pinned Hugging Face `Qwen3ForCausalLM` and tokenizer,
 loaded in BF16 on one CUDA GPU with `attn_implementation="eager"`, evaluation
@@ -124,8 +127,8 @@ batched execution is a later milestone; this suite first checks independent
 sequences. Memory estimates use 144 KiB of logical BF16 KV payload per
 processed token per sequence, excluding allocator and attention workspace.
 
-Milestone 2 checklist (the contract and fixtures are designed; the stage is
-**build**, with no GPU result yet):
+Milestone 2 checklist (the reference run is preserved; the next stage is
+**understand**):
 
 1. **Complete:** freeze exact prompt/token fixtures and hashes with the pinned
    tokenizer. Fixture generation used Transformers 5.20.2; this does not yet
@@ -135,17 +138,24 @@ Milestone 2 checklist (the contract and fixtures are designed; the stage is
    reference and later serving comparisons. The 8.2B BF16 weights imply about
    15.3 GiB of parameter payload; 32 sequences averaging 2,048 cached tokens
    imply about 9 GiB of logical BF16 KV payload. Both estimates exclude
-   attention workspaces, allocator overhead, and other resident tensors. Pin
-   the exact GPU SKU, driver, and software versions on the first run.
-3. **Built, GPU run pending:** `inference_engine/qwen3_reference.py` loads the
+   attention workspaces, allocator overhead, and other resident tensors. The
+   H100 SKU and runtime versions are saved in the reference output; the driver
+   version was not captured and should be recorded for direct benchmark runs.
+3. **Complete:** `inference_engine/qwen3_reference.py` loads the
    pinned Hugging Face eager/BF16 model, verifies the fixed inputs, performs
    cached greedy decoding, and saves full logits, selected IDs, cache lengths,
    and environment metadata. Its two controlled CPU tests pass. A custom model
    path remains conditional on the paged executor design.
-4. **Current:** run the reference on the selected GPU and preserve its outputs;
-   inspect actual memory and the environment record.
-5. Study Qwen3 normalization, GQA, RoPE, positions, and cache boundaries in
-   the actual code; explain which GPT-2 assumptions no longer hold.
+4. **Complete:** the H100 run is preserved in
+   [results.json](../benchmarks/qwen3_reference_h100_run1/results.json) and
+   [logits.safetensors](../benchmarks/qwen3_reference_h100_run1/logits.safetensors).
+   Local checks confirmed finite tensors of shape `(8, 151936)`, `(16, 151936)`,
+   and `(16, 151936)`, exact greedy IDs, and expected cache-position sequences.
+   The largest per-case PyTorch peak allocation was 18,210,465,792 bytes for
+   the long prompt; it is not a KV-only or whole-device measurement.
+5. **Current:** study Qwen3 normalization, GQA, RoPE, positions, and cache
+   boundaries in the actual code; explain which GPT-2 assumptions no longer
+   hold.
 6. Validate cached/full-prefix agreement and candidate/reference parity on
    the fixed suite; record numerical failures and peak memory.
 7. Perform an independent Socratic assessment of shapes, bytes, and numerical
