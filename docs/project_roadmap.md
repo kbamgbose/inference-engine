@@ -153,11 +153,16 @@ Milestone 2 checklist (the reference run is preserved; the next stage is
    and `(16, 151936)`, exact greedy IDs, and expected cache-position sequences.
    The largest per-case PyTorch peak allocation was 18,210,465,792 bytes for
    the long prompt; it is not a KV-only or whole-device measurement.
-5. **Current:** study Qwen3 normalization, GQA, RoPE, positions, and cache
-   boundaries in the actual code; explain which GPT-2 assumptions no longer
-   hold.
-6. Validate cached/full-prefix agreement and candidate/reference parity on
-   the fixed suite; record numerical failures and peak memory.
+5. **Complete for code study:** traced Qwen3 normalization, GQA, RoPE,
+   positions, and cache boundaries in the pinned Transformers implementation.
+   Independent reasoning remains part of the later assessment.
+6. **Harness built, H100 run pending:** `inference_engine/qwen3_cache_parity.py`
+   replays each saved reference prefix without caching and checks every logit
+   and greedy ID against the precommitted bound. A tiny real Qwen3 CPU test
+   passes and detects a score violation that leaves the greedy ID unchanged.
+   Run this check on the reference GPU/software stack, then validate the
+   candidate path against the same fixed suite and record numerical failures
+   and peak memory.
 7. Perform an independent Socratic assessment of shapes, bytes, and numerical
    failure cases, then publish the smallest useful artifact.
 

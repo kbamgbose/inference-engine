@@ -7,7 +7,9 @@ from types import SimpleNamespace
 import unittest
 
 import torch
+from transformers import Qwen3Config, Qwen3ForCausalLM
 
+from inference_engine.qwen3_cache_parity import compare_case
 from inference_engine.qwen3_reference import FIXTURES, load_fixtures, run_reference
 
 
@@ -52,6 +54,27 @@ class Qwen3ReferenceTests(unittest.TestCase):
             path.write_text(json.dumps(fixture))
             with self.assertRaisesRegex(ValueError, "hash mismatch"):
                 load_fixtures(path)
+
+    def test_tiny_qwen3_cached_and_full_prefix_agree_and_detect_corruption(self):
+        torch.manual_seed(7)
+        config = Qwen3Config(
+            vocab_size=64, hidden_size=64, intermediate_size=128,
+            num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=2,
+            head_dim=16, max_position_embeddings=64,
+        )
+        config._attn_implementation = "eager"
+        model = Qwen3ForCausalLM(config).eval()
+        generated, cached_logits, _ = run_reference(model, [8, 9, 10], eos_token_id=1000)
+        result = compare_case(model, [8, 9, 10], generated[:3], cached_logits[:3])
+        self.assertTrue(result["passed"])
+        self.assertEqual([step["forwarded_tokens"] for step in result["steps"]], [3, 4, 5])
+
+        corrupted = cached_logits[:3].clone()
+        losing_id = int(corrupted[1].argmin())
+        corrupted[1, losing_id] -= 1.0
+        result = compare_case(model, [8, 9, 10], generated[:3], corrupted)
+        self.assertFalse(result["passed"])
+        self.assertGreater(result["steps"][1]["logit_violations"], 0)
 
 
 if __name__ == "__main__":
