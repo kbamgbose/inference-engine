@@ -77,7 +77,79 @@ GPT-2 prototype closeout status:
 | Understand | Complete for prototype scope: lifecycle, cache-copying boundary, and limits are explained in the continuous-batching closeout; independent A/B/C reasoning was demonstrated. |
 | Benchmark and validate | Focused CPU correctness suite passed on 2026-12-06 (10 tests). Earlier fixed-batch CUDA measurements are separate prototype evidence; no grouped-prefill GPU speedup or mixed-arrival serving result is claimed. |
 | Socratic assessment | Passed 2026-12-06: independently predicted iteration membership, slot reuse, per-request cache ownership, and cached-position/pending-token state for staggered A/B/C requests. The final selected token's cache boundary was clarified in feedback. |
-| Publish | Closeout record is ready; a focused PR remains before this milestone's publication gate is complete. |
+| Publish | Complete: the prototype closeout was merged in PR #1 on 2026-12-06. This solo repository now uses direct commits/pushes by default. |
+
+## Milestone 2: Qwen3 reference, reference-runner build step
+
+The first oracle is the pinned Hugging Face `Qwen3ForCausalLM` and tokenizer,
+loaded in BF16 on one CUDA GPU with `attn_implementation="eager"`, evaluation
+mode, and inference mode. The exact Transformers/PyTorch/CUDA versions and GPU
+will be recorded with the first run; do not silently change them within a
+comparison. Eager attention is a transparent correctness oracle, not a serving
+performance baseline. The workload uses the pinned Qwen chat template with
+`enable_thinking=False`, `add_generation_prompt=True`, no sampling, and no
+padding for a single request. The reference emits up to 16 greedy tokens,
+stopping after the configured EOS token `151645`; compare the selected EOS ID
+before stopping. Store the rendered prompt and token IDs so both paths receive
+identical inputs. [The model card](https://huggingface.co/Qwen/Qwen3-8B)
+documents the thinking switch; the [pinned config](https://huggingface.co/Qwen/Qwen3-8B/blob/b968826d9c46dd6066d109eabc6255188de91218/config.json)
+defines the EOS ID and geometry.
+
+For a candidate model path, compare the final-position vocabulary logits at
+every generated step **on the same reference token prefix**, after converting
+both vectors to FP32. This teacher-forced comparison remains meaningful if
+free-running greedy outputs diverge; record that token divergence separately.
+Record
+`max_i |candidate_i - reference_i|`, and require for every vocabulary entry
+`|candidate_i - reference_i| <= 0.125 + 0.02 |reference_i|`. This is a
+precommitted engineering threshold, not a claim that all BF16 kernels must
+meet it: BF16's unit roundoff is about 0.0039, while multiple reductions and
+different attention algorithms can compound error. Also record the reference
+top-two logit margin. Require exact greedy token IDs for all steps in the
+fixed suite; a near tie explains a mismatch but does not turn it into a pass.
+Within one fixed Hugging Face backend, cached and full-prefix paths must also
+produce the same greedy IDs and satisfy the same logit bound. Any failure is
+investigated and reported before a tolerance or backend change is proposed.
+
+The fixed input suite is
+[tests/fixtures/qwen3_reference_inputs.json](../tests/fixtures/qwen3_reference_inputs.json):
+one user chat each of 19, 534, and 2,073 tokens after applying the pinned
+non-thinking template. It stores the rendered prompt, exact IDs, and SHA-256
+hashes of the UTF-8 prompt and compact JSON ID list. These are unequal prompt
+lengths but are run as independent, unpadded requests at this stage. For each
+cached run, verify 36 cache
+layers, eight KV heads of width 128 per layer, monotonically advancing cache
+positions, and no contribution from padding to attention. Heterogeneous
+batched execution is a later milestone; this suite first checks independent
+sequences. Memory estimates use 144 KiB of logical BF16 KV payload per
+processed token per sequence, excluding allocator and attention workspace.
+
+Milestone 2 checklist (the contract and fixtures are designed; the stage is
+**build**, with no GPU result yet):
+
+1. **Complete:** freeze exact prompt/token fixtures and hashes with the pinned
+   tokenizer. Fixture generation used Transformers 5.20.2; this does not yet
+   freeze the GPU runtime version.
+2. **Capacity target chosen:** one [80 GB H100-class CUDA GPU](https://docs.nvidia.com/reference-architectures/hgx-ai-factory-h100-h200-b200/components)
+   for the shared
+   reference and later serving comparisons. The 8.2B BF16 weights imply about
+   15.3 GiB of parameter payload; 32 sequences averaging 2,048 cached tokens
+   imply about 9 GiB of logical BF16 KV payload. Both estimates exclude
+   attention workspaces, allocator overhead, and other resident tensors. Pin
+   the exact GPU SKU, driver, and software versions on the first run.
+3. **Built, GPU run pending:** `inference_engine/qwen3_reference.py` loads the
+   pinned Hugging Face eager/BF16 model, verifies the fixed inputs, performs
+   cached greedy decoding, and saves full logits, selected IDs, cache lengths,
+   and environment metadata. Its two controlled CPU tests pass. A custom model
+   path remains conditional on the paged executor design.
+4. **Current:** run the reference on the selected GPU and preserve its outputs;
+   inspect actual memory and the environment record.
+5. Study Qwen3 normalization, GQA, RoPE, positions, and cache boundaries in
+   the actual code; explain which GPT-2 assumptions no longer hold.
+6. Validate cached/full-prefix agreement and candidate/reference parity on
+   the fixed suite; record numerical failures and peak memory.
+7. Perform an independent Socratic assessment of shapes, bytes, and numerical
+   failure cases, then publish the smallest useful artifact.
 
 ## Fixed engineering and measurement standards
 
@@ -148,8 +220,8 @@ modern-model reference runs.
 
 | Order | Milestone | Budget | Build and exit evidence | Hiring-relevant signal |
 | --- | --- | ---: | --- | --- |
-| 1 — closing | GPT-2 prototype closeout | 5–10 h | Preserve the scheduler, request-state code, tests, and RTX 4090 results. Explain the implemented lifecycle and its limits; resolve the existing worktree deliberately. Do not build GPT-2 heterogeneous shared decode or call its fixed-batch numbers a 7B baseline. | A justified prototype boundary and honest interpretation of measurements. |
-| 2 — next | Modern Qwen3-8B BF16 reference | 30–50 h | Model and tokenizer revision are pinned above. Pin the GPU and specify positions, masks, KV geometry, stopping, and numerical tolerance before comparing optimized outputs with an independent Hugging Face reference. Use vLLM for output/serving comparison, not as an assumed full-logit oracle. Add a custom loader only if the execution design needs one. | Correct model execution across relevant shapes and precision limits. |
+| 1 — complete | GPT-2 prototype closeout | 5–10 h | Scheduler, request-state code, tests, RTX 4090 results, and limitations are preserved; closeout merged in PR #1. No GPT-2 heterogeneous shared decode is claimed. | A justified prototype boundary and honest interpretation of measurements. |
+| 2 — active | Modern Qwen3-8B BF16 reference | 30–50 h | Model and tokenizer revision are pinned above. Pin the GPU and specify positions, masks, KV geometry, stopping, and numerical tolerance before comparing optimized outputs with an independent Hugging Face reference. Use vLLM for output/serving comparison, not as an assumed full-logit oracle. Add a custom loader only if the execution design needs one. | Correct model execution across relevant shapes and precision limits. |
 | 3 — planned | Continuous batching and paged KV | 80–130 h | Connect the scheduler to heterogeneous prefill/decode. Own block allocation, page tables and cache writes that feed an established paged-attention kernel such as FlashInfer; add cancellation, byte-aware admission, and recompute-only preemption. Pass output-parity, churn, failure, and isolation tests; measure capacity and preemption cost. | Runtime ownership, memory correctness, and data movement under concurrent load without claiming kernel authorship. |
 | 4 — planned | Reproducible serving evaluation | 25–40 h | Freeze a mixed-length arrival trace, numeric SLOs, hardware, versions, and sampling. Compare against vLLM or SGLang on identical conditions. Save per-request observations; report queue time, TTFT, ITL, request latency, p99, goodput, throughput, KV occupancy, and failure behavior across offered load. | Separation of local speed, system throughput, and latency-qualified service. |
 | 5 — planned | Quantization experiment | 25–40 h | Select one supported format after checking model, GPU, and backend compatibility. Compare with BF16 on the same workload, including memory, latency, throughput, goodput, perplexity, and a deterministic downstream result. | A controlled precision–capacity–quality tradeoff. |
@@ -204,6 +276,7 @@ the exact change and reason during review. Update the active milestone checklist
 when its substeps change. At the end of each working step, report completed
 evidence, the next bounded step, and the remaining checklist items.
 
-**Next bounded step:** publish the GPT-2 prototype code, tests, closeout plan,
-and project roadmap in a focused PR. Then choose the GPU and agree on the
-Qwen3-8B numerical reference contract before writing model-path code.
+**Next bounded step:** run the pinned reference on an 80 GB H100-class CUDA GPU,
+preserve its logits and metadata, and inspect measured peak GPU allocation.
+The actual GPU SKU, driver, and software versions become fixed comparison
+metadata at that run. No optimized model path is authorized by this step.

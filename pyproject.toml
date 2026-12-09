@@ -7,7 +7,7 @@ name = "inference_engine"
 version = "0.0.0"
 description = "A step-by-step inference engine learning project"
 requires-python = ">=3.10"
-dependencies = ["transformers>=5,<6", "torch>=2.4,<3"]
+dependencies = ["transformers>=5,<6", "torch>=2.4,<3", "safetensors>=0.4,<1"]
 
 [tool.setuptools.packages.find]
 include = ["inference_engine*"]
