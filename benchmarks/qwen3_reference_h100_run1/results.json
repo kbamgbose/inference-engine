@@ -1,0 +1,143 @@
+{
+  "model_id": "Qwen/Qwen3-8B",
+  "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "execution": "Hugging Face eager attention, BF16, greedy, cached, unpadded",
+  "max_new_tokens": 16,
+  "eos_token_id": 151645,
+  "software": {
+    "python": "3.12.3",
+    "torch": "2.8.0+cu129",
+    "transformers": "5.27.0",
+    "torch_cuda_build": "12.9"
+  },
+  "hardware": {
+    "gpu": "NVIDIA H100 80GB HBM3",
+    "vram_bytes": 85019590656,
+    "compute_capability": [
+      9,
+      0
+    ]
+  },
+  "parameter_storage_bytes": 16381470720,
+  "cases": [
+    {
+      "name": "short",
+      "prompt_tokens": 19,
+      "prompt_utf8_sha256": "f3c87af3dafc88c8b6552d9b2806612b5dc1e5c3442340c11e1000864f19a488",
+      "token_ids_compact_json_sha256": "ee84ff22a5463dc674193668fa0ef88454258e7de76e7bc506fef532dd89a53a",
+      "generated_ids": [
+        785,
+        6722,
+        315,
+        9625,
+        374,
+        12095,
+        13,
+        151645
+      ],
+      "cached_positions_after_forward": [
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26
+      ],
+      "stop_reason": "eos",
+      "peak_cuda_allocated_bytes": 16422951936,
+      "logits_tensor": "short"
+    },
+    {
+      "name": "medium",
+      "prompt_tokens": 534,
+      "prompt_utf8_sha256": "b2cae6ad79a0fa9140c6d7482e38c116c6df3f45b26183f63161f3e19279c58f",
+      "token_ids_compact_json_sha256": "9bc4de90c116cef5c8bcb05adeffa164318947946f12e4a02e3d3e01f1005506",
+      "generated_ids": [
+        32,
+        3070,
+        95282,
+        1681,
+        1969,
+        4879,
+        1181,
+        6500,
+        334,
+        304,
+        264,
+        2473,
+        429,
+        11364,
+        7388,
+        448
+      ],
+      "cached_positions_after_forward": [
+        534,
+        535,
+        536,
+        537,
+        538,
+        539,
+        540,
+        541,
+        542,
+        543,
+        544,
+        545,
+        546,
+        547,
+        548,
+        549
+      ],
+      "stop_reason": "generation limit",
+      "peak_cuda_allocated_bytes": 16635337728,
+      "logits_tensor": "medium"
+    },
+    {
+      "name": "long",
+      "prompt_tokens": 2073,
+      "prompt_utf8_sha256": "bf7cc0d382908599b20b627b1f596b29892c46b8fd1b506d4d84809544a1d7be",
+      "token_ids_compact_json_sha256": "82da6e46ee654a026a2b199ddbb74aca064373050054fa9b29b733795b84ab93",
+      "generated_ids": [
+        1249,
+        3070,
+        12446,
+        429,
+        2309,
+        28360,
+        323,
+        6529,
+        26135,
+        525,
+        4396,
+        334,
+        304,
+        264,
+        2473,
+        429
+      ],
+      "cached_positions_after_forward": [
+        2073,
+        2074,
+        2075,
+        2076,
+        2077,
+        2078,
+        2079,
+        2080,
+        2081,
+        2082,
+        2083,
+        2084,
+        2085,
+        2086,
+        2087,
+        2088
+      ],
+      "stop_reason": "generation limit",
+      "peak_cuda_allocated_bytes": 18210465792,
+      "logits_tensor": "long"
+    }
+  ]
+}
