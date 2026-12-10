@@ -107,6 +107,8 @@ class Qwen3ReferenceTests(unittest.TestCase):
             "pending_attention_input", "pending_query_pre_rope", "pending_key_pre_rope",
             "pending_value", "historical_keys_pre_rope", "historical_values",
             "pending_attention_output_pre_projection",
+            "pending_attention_projection", "pending_post_attention_residual",
+            "pending_mlp_input", "pending_mlp_output",
         })
         self.assertEqual(components["pending_attention_input"]["max_abs_error"], 0)
         # Different matrix shapes can differ even on CPU; test the comparator

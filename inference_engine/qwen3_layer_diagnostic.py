@@ -52,12 +52,17 @@ def capture_layer0_components(model):
         handles.append(layer.self_attn.k_norm.register_forward_hook(output_hook("key_pre_rope")))
         handles.append(layer.self_attn.v_proj.register_forward_hook(output_hook("value")))
         handles.append(layer.self_attn.o_proj.register_forward_pre_hook(input_hook("attention_output")))
+        handles.append(layer.self_attn.o_proj.register_forward_hook(output_hook("attention_projection")))
+        handles.append(layer.post_attention_layernorm.register_forward_pre_hook(input_hook("post_attention_residual")))
+        handles.append(layer.post_attention_layernorm.register_forward_hook(output_hook("mlp_input")))
+        handles.append(layer.mlp.register_forward_hook(output_hook("mlp_output")))
         yield components
     finally:
         for handle in handles:
             handle.remove()
     if set(components) != {
-        "attention_input", "query_pre_rope", "key_pre_rope", "value", "attention_output"
+        "attention_input", "query_pre_rope", "key_pre_rope", "value", "attention_output",
+        "attention_projection", "post_attention_residual", "mlp_input", "mlp_output",
     }:
         raise RuntimeError("Layer-0 hooks did not capture every component")
 
@@ -86,6 +91,14 @@ def compare_layer0_components(prefill: dict, cached: dict, full: dict, prompt_le
         "pending_attention_output_pre_projection": difference(
             cached["attention_output"][0, 0], full["attention_output"][0, -1]
         ),
+        "pending_attention_projection": difference(
+            cached["attention_projection"][0, 0], full["attention_projection"][0, -1]
+        ),
+        "pending_post_attention_residual": difference(
+            cached["post_attention_residual"][0, 0], full["post_attention_residual"][0, -1]
+        ),
+        "pending_mlp_input": difference(cached["mlp_input"][0, 0], full["mlp_input"][0, -1]),
+        "pending_mlp_output": difference(cached["mlp_output"][0, 0], full["mlp_output"][0, -1]),
     }
 
 
