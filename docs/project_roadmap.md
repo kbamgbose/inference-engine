@@ -129,8 +129,8 @@ batched execution is a later milestone; this suite first checks independent
 sequences. Memory estimates use 144 KiB of logical BF16 KV payload per
 processed token per sequence, excluding allocator and attention workspace.
 
-Milestone 2 checklist (the reference run is preserved; the next stage is
-**understand**):
+Milestone 2 checklist (the reference run is preserved; candidate executor work
+is at **build**, with CPU plan validation and code study):
 
 1. **Complete:** freeze exact prompt/token fixtures and hashes with the pinned
    tokenizer. Fixture generation used Transformers 5.20.2; this does not yet
@@ -173,8 +173,61 @@ Milestone 2 checklist (the reference run is preserved; the next stage is
    identifying a particular kernel or proving all cache state is correct.
    Validate the future candidate path against the saved cached reference on
    the same fixed prefixes; report numerical failures and peak memory.
-7. Perform an independent Socratic assessment of shapes, bytes, and numerical
-   failure cases, then publish the smallest useful artifact.
+7. **Assessment in progress:** after feedback, correctly distinguished 534/535
+   cached positions from the pending output token, and explained why paging
+   cannot reduce the logical payload of unrelated, simultaneously live tokens.
+   Numerical interpretation was discussed; candidate-executor reasoning and
+   validation remain before milestone closeout.
+
+Candidate executor checklist (the boundary into milestone 3's paged runtime):
+
+1. **CPU contract implemented:** `inference_engine/forward_plan.py` describes
+   reserved pages, committed/target lengths, packed decode-first ordering,
+   per-token append addresses, separate rebased attention tables, and explicit
+   logit-row/request ownership. Seven CPU tests cover mixed phases, simulated
+   physical addressing, page boundaries, partial-prefill output suppression,
+   dtypes, invalid ownership, and offset overflow. No GPU KV is allocated or
+   written, and request state is not advanced.
+2. **CPU reservation implemented; GPU append adapter written, execution pending:**
+   `inference_engine/page_allocator.py` owns a fixed page-ID pool. Whole-batch
+   reservation checks capacity before mutation; commit advances cached lengths,
+   abort returns only newly reserved pages, and release retires an allocation
+   between iterations. One outstanding reservation is allowed. Eight allocator
+   tests pass, including forward-plan integration and 300 seeded ownership
+   transitions; combined with the plan suite, 15 tests pass. This establishes
+   CPU bookkeeping, not GPU lifetime safety or scheduler integration. Current
+   stage: build/validate with code study; independent assessment remains.
+   `inference_engine/paged_kv.py` now owns contiguous BF16 NHD storage, stages
+   append metadata once per forward, and dispatches one FlashInfer append per
+   layer. The optional `paged` dependency pins `flashinfer-python==0.7.7`;
+   the adapter enforces that version. This is an API pin, not a GPU-validated
+   environment lock. Attention backend selection is still pending.
+   Five local storage/API tests pass; the real CUDA append test is skipped on
+   this Mac (20 passed, 1 skipped across the three focused suites). The CUDA
+   test needs no model weights: it checks exact BF16 copies, history, page
+   boundaries, mixed phases, layer isolation, and reuse against a CPU oracle.
+   **Next:** run the focused append test on CUDA, then integrate phase-specific
+   attention and validate causal visibility. The caller must keep the allocator
+   reservation and plan consistent; storage checks geometry, not ownership.
+   Abort does not erase KV bytes; the caller must ensure GPU work has finished
+   and overwrite uncommitted positions before exposure.
+3. Connect the packed model path using loaded HF submodules (including Q/K
+   normalization before RoPE), plan attention once per phase per iteration,
+   and validate against the saved cached HF reference. Preserve the existing
+   numerical criteria and report failures rather than widening them silently.
+4. Connect heterogeneous execution to scheduler lifecycle, cancellation,
+   admission, and recompute preemption under milestone 3. Validate isolation
+   and page reuse under churn before mixed-arrival GPU measurement. Prefix
+   sharing remains a later extension; the initial contract rejects page aliases.
+
+The append table covers all requests; phase-local attention tables refer to the
+same physical pages. Target lengths include the append, but become committed
+only after successful execution. The initial executor uses one in-flight
+iteration and one CUDA stream. Its intended per-layer pool is BF16 NHD
+`[num_pages, 2, 16, 8, 128]`. Kernel metadata is int32; position IDs and
+`logit_row_indices` are int64. CPU plan construction does not prove GPU
+correctness or measure planning overhead. Partial-prefill metadata does not
+implement a chunked-prefill scheduling policy.
 
 ## Fixed engineering and measurement standards
 

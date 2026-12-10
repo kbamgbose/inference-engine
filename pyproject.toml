@@ -9,5 +9,8 @@ description = "A step-by-step inference engine learning project"
 requires-python = ">=3.10"
 dependencies = ["transformers>=5,<6", "torch>=2.4,<3", "safetensors>=0.4,<1"]
 
+[project.optional-dependencies]
+paged = ["flashinfer-python==0.7.7"]
+
 [tool.setuptools.packages.find]
 include = ["inference_engine*"]
