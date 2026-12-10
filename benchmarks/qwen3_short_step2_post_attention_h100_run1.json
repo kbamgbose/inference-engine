@@ -1,0 +1,2559 @@
+{
+  "model_id": "Qwen/Qwen3-8B",
+  "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "case": "short",
+  "step": 2,
+  "prompt_tokens": 19,
+  "pending_token_id": 785,
+  "software": {
+    "python": "3.12.3",
+    "torch": "2.8.0+cu129",
+    "transformers": "5.27.0",
+    "torch_cuda_build": "12.9"
+  },
+  "hardware": {
+    "gpu": "NVIDIA H100 80GB HBM3",
+    "vram_bytes": 85019590656,
+    "compute_capability": [
+      9,
+      0
+    ]
+  },
+  "cached_greedy_id": 6722,
+  "full_prefix_greedy_id": 6722,
+  "cached_vs_saved_max_abs_logit_error": 0.0,
+  "cached_vs_full_max_abs_logit_error": 0.75,
+  "layer0_components": {
+    "pending_attention_input": {
+      "max_abs_error": 0.0,
+      "differing_elements": 0
+    },
+    "pending_query_pre_rope": {
+      "max_abs_error": 6.103515625e-05,
+      "differing_elements": 4
+    },
+    "pending_key_pre_rope": {
+      "max_abs_error": 0.0,
+      "differing_elements": 0
+    },
+    "pending_value": {
+      "max_abs_error": 0.0,
+      "differing_elements": 0
+    },
+    "historical_keys_pre_rope": {
+      "max_abs_error": 0.0,
+      "differing_elements": 0
+    },
+    "historical_values": {
+      "max_abs_error": 0.0,
+      "differing_elements": 0
+    },
+    "pending_attention_output_pre_projection": {
+      "max_abs_error": 0.0,
+      "differing_elements": 0
+    },
+    "pending_attention_projection": {
+      "max_abs_error": 0.000244140625,
+      "differing_elements": 13
+    },
+    "pending_post_attention_residual": {
+      "max_abs_error": 0.000244140625,
+      "differing_elements": 4
+    },
+    "pending_mlp_input": {
+      "max_abs_error": 0.000244140625,
+      "differing_elements": 3
+    },
+    "pending_mlp_output": {
+      "max_abs_error": 0.0009765625,
+      "differing_elements": 584
+    }
+  },
+  "first_layer_with_nonidentical_output": 0,
+  "layers": [
+    {
+      "layer": 0,
+      "input_max_abs_error": 0.0,
+      "input_differing_elements": 0,
+      "output_max_abs_error": 0.0009765625,
+      "output_differing_elements": 319,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 1,
+      "input_max_abs_error": 0.0009765625,
+      "input_differing_elements": 319,
+      "output_max_abs_error": 0.00390625,
+      "output_differing_elements": 2476,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 2,
+      "input_max_abs_error": 0.00390625,
+      "input_differing_elements": 2476,
+      "output_max_abs_error": 0.015625,
+      "output_differing_elements": 3066,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 3,
+      "input_max_abs_error": 0.015625,
+      "input_differing_elements": 3066,
+      "output_max_abs_error": 0.0625,
+      "output_differing_elements": 3272,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 4,
+      "input_max_abs_error": 0.0625,
+      "input_differing_elements": 3272,
+      "output_max_abs_error": 0.03125,
+      "output_differing_elements": 3337,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 5,
+      "input_max_abs_error": 0.03125,
+      "input_differing_elements": 3337,
+      "output_max_abs_error": 0.125,
+      "output_differing_elements": 3424,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 6,
+      "input_max_abs_error": 0.125,
+      "input_differing_elements": 3424,
+      "output_max_abs_error": 0.125,
+      "output_differing_elements": 3460,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 7,
+      "input_max_abs_error": 0.125,
+      "input_differing_elements": 3460,
+      "output_max_abs_error": 0.125,
+      "output_differing_elements": 3465,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 8,
+      "input_max_abs_error": 0.125,
+      "input_differing_elements": 3465,
+      "output_max_abs_error": 0.25,
+      "output_differing_elements": 3484,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 9,
+      "input_max_abs_error": 0.25,
+      "input_differing_elements": 3484,
+      "output_max_abs_error": 0.0625,
+      "output_differing_elements": 3521,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 10,
+      "input_max_abs_error": 0.0625,
+      "input_differing_elements": 3521,
+      "output_max_abs_error": 0.0625,
+      "output_differing_elements": 3532,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 11,
+      "input_max_abs_error": 0.0625,
+      "input_differing_elements": 3532,
+      "output_max_abs_error": 0.125,
+      "output_differing_elements": 3517,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 12,
+      "input_max_abs_error": 0.125,
+      "input_differing_elements": 3517,
+      "output_max_abs_error": 0.125,
+      "output_differing_elements": 3554,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 13,
+      "input_max_abs_error": 0.125,
+      "input_differing_elements": 3554,
+      "output_max_abs_error": 0.125,
+      "output_differing_elements": 3551,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 14,
+      "input_max_abs_error": 0.125,
+      "input_differing_elements": 3551,
+      "output_max_abs_error": 0.125,
+      "output_differing_elements": 3575,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 15,
+      "input_max_abs_error": 0.125,
+      "input_differing_elements": 3575,
+      "output_max_abs_error": 0.125,
+      "output_differing_elements": 3552,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 16,
+      "input_max_abs_error": 0.125,
+      "input_differing_elements": 3552,
+      "output_max_abs_error": 0.125,
+      "output_differing_elements": 3521,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 17,
+      "input_max_abs_error": 0.125,
+      "input_differing_elements": 3521,
+      "output_max_abs_error": 0.25,
+      "output_differing_elements": 3550,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 18,
+      "input_max_abs_error": 0.25,
+      "input_differing_elements": 3550,
+      "output_max_abs_error": 0.25,
+      "output_differing_elements": 3573,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 19,
+      "input_max_abs_error": 0.25,
+      "input_differing_elements": 3573,
+      "output_max_abs_error": 0.25,
+      "output_differing_elements": 3566,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 20,
+      "input_max_abs_error": 0.25,
+      "input_differing_elements": 3566,
+      "output_max_abs_error": 0.25,
+      "output_differing_elements": 3595,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 21,
+      "input_max_abs_error": 0.25,
+      "input_differing_elements": 3595,
+      "output_max_abs_error": 0.25,
+      "output_differing_elements": 3576,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 22,
+      "input_max_abs_error": 0.25,
+      "input_differing_elements": 3576,
+      "output_max_abs_error": 0.5,
+      "output_differing_elements": 3570,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 23,
+      "input_max_abs_error": 0.5,
+      "input_differing_elements": 3570,
+      "output_max_abs_error": 0.5,
+      "output_differing_elements": 3607,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 24,
+      "input_max_abs_error": 0.5,
+      "input_differing_elements": 3607,
+      "output_max_abs_error": 0.75,
+      "output_differing_elements": 3604,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 25,
+      "input_max_abs_error": 0.75,
+      "input_differing_elements": 3604,
+      "output_max_abs_error": 0.75,
+      "output_differing_elements": 3614,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 26,
+      "input_max_abs_error": 0.75,
+      "input_differing_elements": 3614,
+      "output_max_abs_error": 0.75,
+      "output_differing_elements": 3637,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 27,
+      "input_max_abs_error": 0.75,
+      "input_differing_elements": 3637,
+      "output_max_abs_error": 0.75,
+      "output_differing_elements": 3627,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 28,
+      "input_max_abs_error": 0.75,
+      "input_differing_elements": 3627,
+      "output_max_abs_error": 1.0,
+      "output_differing_elements": 3620,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 29,
+      "input_max_abs_error": 1.0,
+      "input_differing_elements": 3620,
+      "output_max_abs_error": 2.0,
+      "output_differing_elements": 3585,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 30,
+      "input_max_abs_error": 2.0,
+      "input_differing_elements": 3585,
+      "output_max_abs_error": 2.0,
+      "output_differing_elements": 3636,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 31,
+      "input_max_abs_error": 2.0,
+      "input_differing_elements": 3636,
+      "output_max_abs_error": 4.0,
+      "output_differing_elements": 3645,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 32,
+      "input_max_abs_error": 4.0,
+      "input_differing_elements": 3645,
+      "output_max_abs_error": 4.0,
+      "output_differing_elements": 3683,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 33,
+      "input_max_abs_error": 4.0,
+      "input_differing_elements": 3683,
+      "output_max_abs_error": 4.0,
+      "output_differing_elements": 3775,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 34,
+      "input_max_abs_error": 4.0,
+      "input_differing_elements": 3775,
+      "output_max_abs_error": 8.0,
+      "output_differing_elements": 3782,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "layer": 35,
+      "input_max_abs_error": 8.0,
+      "input_differing_elements": 3782,
+      "output_max_abs_error": 20.0,
+      "output_differing_elements": 3760,
+      "cached_position": 19,
+      "full_prefix_position": 19,
+      "cached_mask": {
+        "shape": [
+          1,
+          1,
+          1,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "full_prefix_mask": {
+        "shape": [
+          1,
+          1,
+          20,
+          20
+        ],
+        "visible_key_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    }
+  ]
+}
