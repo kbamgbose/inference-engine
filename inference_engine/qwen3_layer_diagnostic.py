@@ -1,6 +1,7 @@
 """Locate cached/full-prefix divergence at Qwen3's second-token forward."""
 
 import argparse
+from contextlib import contextmanager
 import json
 import platform
 from pathlib import Path
@@ -25,6 +26,66 @@ def _mask_summary(mask: torch.Tensor | None) -> dict:
     return {
         "shape": shape,
         "visible_key_indices": torch.nonzero(last_query == 0).flatten().tolist(),
+    }
+
+
+@contextmanager
+def capture_layer0_components(model):
+    """Observe pre-RoPE projections and the attention result without changing the forward."""
+    layer = model.model.layers[0]
+    components = {}
+    handles = []
+
+    def output_hook(name):
+        def capture(_module, _args, output):
+            components[name] = output.detach().float().cpu().clone()
+        return capture
+
+    def input_hook(name):
+        def capture(_module, args):
+            components[name] = args[0].detach().float().cpu().clone()
+        return capture
+
+    try:
+        handles.append(layer.input_layernorm.register_forward_hook(output_hook("attention_input")))
+        handles.append(layer.self_attn.q_norm.register_forward_hook(output_hook("query_pre_rope")))
+        handles.append(layer.self_attn.k_norm.register_forward_hook(output_hook("key_pre_rope")))
+        handles.append(layer.self_attn.v_proj.register_forward_hook(output_hook("value")))
+        handles.append(layer.self_attn.o_proj.register_forward_pre_hook(input_hook("attention_output")))
+        yield components
+    finally:
+        for handle in handles:
+            handle.remove()
+    if set(components) != {
+        "attention_input", "query_pre_rope", "key_pre_rope", "value", "attention_output"
+    }:
+        raise RuntimeError("Layer-0 hooks did not capture every component")
+
+
+def compare_layer0_components(prefill: dict, cached: dict, full: dict, prompt_length: int) -> dict:
+    """Compare identical logical token positions, irrespective of forward shape."""
+    expected_lengths = (prompt_length, 1, prompt_length + 1)
+    for name in prefill:
+        lengths = tuple(run[name].shape[1] for run in (prefill, cached, full))
+        if lengths != expected_lengths:
+            raise ValueError(f"Unexpected token dimensions for {name}: {lengths}")
+
+    def difference(left: torch.Tensor, right: torch.Tensor) -> dict:
+        if left.shape != right.shape:
+            raise ValueError(f"Cannot compare component shapes {tuple(left.shape)} and {tuple(right.shape)}")
+        delta = (left - right).abs()
+        return {"max_abs_error": float(delta.max()), "differing_elements": int(torch.count_nonzero(delta))}
+
+    return {
+        "pending_attention_input": difference(cached["attention_input"][0, 0], full["attention_input"][0, -1]),
+        "pending_query_pre_rope": difference(cached["query_pre_rope"][0, 0], full["query_pre_rope"][0, -1]),
+        "pending_key_pre_rope": difference(cached["key_pre_rope"][0, 0], full["key_pre_rope"][0, -1]),
+        "pending_value": difference(cached["value"][0, 0], full["value"][0, -1]),
+        "historical_keys_pre_rope": difference(prefill["key_pre_rope"][0], full["key_pre_rope"][0, :prompt_length]),
+        "historical_values": difference(prefill["value"][0], full["value"][0, :prompt_length]),
+        "pending_attention_output_pre_projection": difference(
+            cached["attention_output"][0, 0], full["attention_output"][0, -1]
+        ),
     }
 
 
@@ -128,14 +189,17 @@ def main() -> None:
     first_id = saved["generated_ids"][0]
     with torch.inference_mode():
         prompt = torch.tensor([prompt_ids], dtype=torch.long, device=model.device)
-        prefill = model(input_ids=prompt, use_cache=True, logits_to_keep=1, return_dict=True)
+        with capture_layer0_components(model) as prefill_components:
+            prefill = model(input_ids=prompt, use_cache=True, logits_to_keep=1, return_dict=True)
         cache = prefill.past_key_values
         if int(prefill.logits[0, -1].argmax()) != first_id or cache.get_seq_length() != len(prompt_ids):
             raise RuntimeError("Prefill does not reproduce the saved first token and cache length")
         pending = torch.tensor([[first_id]], dtype=torch.long, device=model.device)
-        cached_result, cached_layers = capture_last_token_layers(model, pending, cache=cache, use_cache=True)
+        with capture_layer0_components(model) as cached_components:
+            cached_result, cached_layers = capture_last_token_layers(model, pending, cache=cache, use_cache=True)
         full_prefix = torch.tensor([prompt_ids + [first_id]], dtype=torch.long, device=model.device)
-        full_result, full_layers = capture_last_token_layers(model, full_prefix)
+        with capture_layer0_components(model) as full_components:
+            full_result, full_layers = capture_last_token_layers(model, full_prefix)
         if cached_result.past_key_values.get_seq_length() != len(prompt_ids) + 1:
             raise RuntimeError("Cached decode did not append the pending token")
         cached_logits = cached_result.logits[0, -1].float().cpu()
@@ -152,6 +216,9 @@ def main() -> None:
         "full_prefix_greedy_id": int(full_logits.argmax()),
         "cached_vs_saved_max_abs_logit_error": float((cached_logits - saved_logits).abs().max()),
         "cached_vs_full_max_abs_logit_error": float((cached_logits - full_logits).abs().max()),
+        "layer0_components": compare_layer0_components(
+            prefill_components, cached_components, full_components, len(prompt_ids)
+        ),
         **layer_report,
     }
     args.output_json.write_text(json.dumps(report, indent=2) + "\n")

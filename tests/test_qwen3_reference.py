@@ -10,7 +10,9 @@ import torch
 from transformers import Qwen3Config, Qwen3ForCausalLM
 
 from inference_engine.qwen3_cache_parity import compare_case
-from inference_engine.qwen3_layer_diagnostic import capture_last_token_layers, compare_layers
+from inference_engine.qwen3_layer_diagnostic import (
+    capture_last_token_layers, capture_layer0_components, compare_layer0_components, compare_layers,
+)
 from inference_engine.qwen3_reference import FIXTURES, load_fixtures, run_reference
 
 
@@ -88,15 +90,25 @@ class Qwen3ReferenceTests(unittest.TestCase):
         model = Qwen3ForCausalLM(config).eval()
         prompt = torch.tensor([[8, 9, 10]])
         with torch.inference_mode():
-            prefill = model(input_ids=prompt, use_cache=True, logits_to_keep=1)
+            with capture_layer0_components(model) as prefill_components:
+                prefill = model(input_ids=prompt, use_cache=True, logits_to_keep=1)
             pending_id = int(prefill.logits[0, -1].argmax())
-            _, cached = capture_last_token_layers(
-                model, torch.tensor([[pending_id]]),
-                cache=prefill.past_key_values, use_cache=True,
-            )
-            _, full = capture_last_token_layers(model, torch.tensor([[8, 9, 10, pending_id]]))
+            with capture_layer0_components(model) as cached_components:
+                _, cached = capture_last_token_layers(
+                    model, torch.tensor([[pending_id]]),
+                    cache=prefill.past_key_values, use_cache=True,
+                )
+            with capture_layer0_components(model) as full_components:
+                _, full = capture_last_token_layers(model, torch.tensor([[8, 9, 10, pending_id]]))
         self.assertEqual(list(cached), [0, 1])
         self.assertTrue(all(cached[i]["position"] == full[i]["position"] == 3 for i in cached))
+        components = compare_layer0_components(prefill_components, cached_components, full_components, 3)
+        self.assertEqual(set(components), {
+            "pending_attention_input", "pending_query_pre_rope", "pending_key_pre_rope",
+            "pending_value", "historical_keys_pre_rope", "historical_values",
+            "pending_attention_output_pre_projection",
+        })
+        self.assertEqual(components["pending_attention_input"]["max_abs_error"], 0)
         # Different matrix shapes can differ even on CPU; test the comparator
         # against identical captured states rather than assuming bitwise parity.
         self.assertEqual(compare_layers(cached, cached)["first_layer_with_nonidentical_output"], None)
