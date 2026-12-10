@@ -1,4 +1,4 @@
-"""Compare saved cached Qwen3 logits with full-prefix Hugging Face forwards."""
+"""Diagnose BF16 cached-versus-full-prefix differences in pinned Hugging Face Qwen3."""
 
 import argparse
 import json
@@ -121,6 +121,8 @@ def main() -> None:
     report = {
         "model_id": MODEL_ID, "revision": REVISION,
         "execution": "Hugging Face eager attention, BF16, full-prefix, unpadded",
+        "comparison": "saved cached Hugging Face reference versus fresh full-prefix Hugging Face forwards",
+        "purpose": "numerical sensitivity diagnostic; not candidate-engine validation",
         "reference_dir": str(args.reference_dir),
         "software": software, "hardware": hardware,
         "criteria": {
@@ -146,7 +148,7 @@ def main() -> None:
 
     report["passed"] = all(case["passed"] for case in report["cases"])
     args.output_json.write_text(json.dumps(report, indent=2) + "\n")
-    print(f"Saved parity report: {args.output_json}")
+    print(f"Saved full-prefix diagnostic: {args.output_json}")
     if not report["passed"]:
         raise SystemExit(1)
 
