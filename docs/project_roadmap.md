@@ -188,7 +188,7 @@ Candidate executor checklist (the boundary into milestone 3's paged runtime):
    physical addressing, page boundaries, partial-prefill output suppression,
    dtypes, invalid ownership, and offset overflow. No GPU KV is allocated or
    written, and request state is not advanced.
-2. **CPU reservation implemented; GPU append adapter written, execution pending:**
+2. **CPU reservation and CUDA append validated; attention adapter awaiting CUDA checks:**
    `inference_engine/page_allocator.py` owns a fixed page-ID pool. Whole-batch
    reservation checks capacity before mutation; commit advances cached lengths,
    abort returns only newly reserved pages, and release retires an allocation
@@ -200,14 +200,36 @@ Candidate executor checklist (the boundary into milestone 3's paged runtime):
    `inference_engine/paged_kv.py` now owns contiguous BF16 NHD storage, stages
    append metadata once per forward, and dispatches one FlashInfer append per
    layer. The optional `paged` dependency pins `flashinfer-python==0.7.7`;
-   the adapter enforces that version. This is an API pin, not a GPU-validated
-   environment lock. Attention backend selection is still pending.
+   the adapter enforces that version. The append test does not validate the
+   full model execution stack.
    Five local storage/API tests pass; the real CUDA append test is skipped on
    this Mac (20 passed, 1 skipped across the three focused suites). The CUDA
    test needs no model weights: it checks exact BF16 copies, history, page
    boundaries, mixed phases, layer isolation, and reuse against a CPU oracle.
-   **Next:** run the focused append test on CUDA, then integrate phase-specific
-   attention and validate causal visibility. The caller must keep the allocator
+   On 2026-12-11, the RunPod run of
+   `python -m unittest tests.test_paged_kv.PagedKVCudaTests -v` reported
+   `Ran 1 test in 31.264s` and `OK` (no skip). The preceding environment check
+   reported PyTorch 2.8.0+cu129, CUDA build 12.9, and NVIDIA H100 80GB HBM3;
+   the rental was identified as SXM. This evidence is from the supplied terminal
+   output; no separate run artifact or driver version was captured here. The
+   wall time covers the test harness and is not append latency or throughput.
+   `inference_engine/paged_attention.py` now uses separate persistent prefill
+   and decode wrappers, pinned to `fa2` (tensor-core decode), BF16 NHD, and
+   no in-kernel RoPE. Each wrapper has a zero-initialized 128 MiB workspace;
+   the combined 256 MiB excludes library-internal allocations. Plans and device
+   metadata are prepared once per nonempty phase and reused across layers.
+   Prefill explicitly enables causality, including a nonzero committed prefix;
+   output rows preserve packed query order. One active forward is permitted.
+   Five new CPU tests pass. Two CUDA tests compare against explicit CPU FP64
+   attention on identical BF16 inputs and perturb future/unused KV to check
+   isolation. Precommitted synthetic attention bounds are
+   `abs(actual - reference) <= 0.01 + 0.01 * abs(reference)`; masked perturbations
+   must leave unaffected outputs exactly unchanged. These are not replacements
+   for the existing full-model logit criteria. Local combined validation:
+   25 passed, 3 CUDA tests skipped; the earlier append GPU pass stands separately.
+   **Next:** run `tests.test_paged_attention.PagedAttentionCudaTests` on CUDA.
+   No attention GPU result or end-to-end model correctness is claimed yet.
+   The caller must keep the allocator
    reservation and plan consistent; storage checks geometry, not ownership.
    Abort does not erase KV bytes; the caller must ensure GPU work has finished
    and overwrite uncommitted positions before exposure.
@@ -292,8 +314,10 @@ not a menu from which to choose one.
 
 Hours are planning budgets for focused design, implementation, code study,
 validation, GPU experiments, and write-up. They are not measured delivery times
-or permission to skip an evidence gate. The core total is **205–340 hours**;
-at 15 focused hours/week, that is roughly 14–23 weeks before calendar delays.
+or permission to skip an evidence gate. The core total is **215–360 hours**;
+at 15 focused hours/week, that is roughly 15–24 weeks before calendar delays.
+The multi-turn benchmark trace accepted on 2026-12-11 adds 10–20 hours to
+milestone 4. Prefix caching and a mandatory custom kernel are not added.
 The paged executor has the largest uncertainty; revisit its budget after the
 modern-model reference runs.
 
@@ -302,7 +326,7 @@ modern-model reference runs.
 | 1 — complete | GPT-2 prototype closeout | 5–10 h | Scheduler, request-state code, tests, RTX 4090 results, and limitations are preserved; closeout merged in PR #1. No GPT-2 heterogeneous shared decode is claimed. | A justified prototype boundary and honest interpretation of measurements. |
 | 2 — active | Modern Qwen3-8B BF16 reference | 30–50 h | Model and tokenizer revision are pinned above. Pin the GPU and specify positions, masks, KV geometry, stopping, and numerical tolerance before comparing optimized outputs with an independent Hugging Face reference. Use vLLM for output/serving comparison, not as an assumed full-logit oracle. Add a custom loader only if the execution design needs one. | Correct model execution across relevant shapes and precision limits. |
 | 3 — planned | Continuous batching and paged KV | 80–130 h | Connect the scheduler to heterogeneous prefill/decode. Own block allocation, page tables and cache writes that feed an established paged-attention kernel such as FlashInfer; add cancellation, byte-aware admission, and recompute-only preemption. Pass output-parity, churn, failure, and isolation tests; measure capacity and preemption cost. | Runtime ownership, memory correctness, and data movement under concurrent load without claiming kernel authorship. |
-| 4 — planned | Reproducible serving evaluation | 25–40 h | Freeze a mixed-length arrival trace, numeric SLOs, hardware, versions, and sampling. Compare against vLLM or SGLang on identical conditions. Save per-request observations; report queue time, TTFT, ITL, request latency, p99, goodput, throughput, KV occupancy, and failure behavior across offered load. | Separation of local speed, system throughput, and latency-qualified service. |
+| 4 — planned | Reproducible serving evaluation | 35–60 h | Freeze both a mixed-length arrival trace and an agentic multi-turn trace, numeric SLOs, hardware, versions, and sampling. Compare against vLLM or SGLang on matched workload and cache policies. Save per-request observations; report queue time, TTFT, ITL, request latency, p99, goodput, throughput, KV occupancy, and failure behavior across offered load. | Separation of local speed, system throughput, and latency-qualified service, including dependent conversation turns. |
 | 5 — planned | Quantization experiment | 25–40 h | Select one supported format after checking model, GPU, and backend compatibility. Compare with BF16 on the same workload, including memory, latency, throughput, goodput, perplexity, and a deterministic downstream result. | A controlled precision–capacity–quality tradeoff. |
 | 6 — planned | Profile-driven optimization | 25–45 h | Profile milestone 4, state a bottleneck hypothesis, choose one justified algorithmic or kernel change, and measure end-to-end benefit and regressions against the unchanged baseline. | Performance reasoning grounded in a measured critical path. |
 | 7 — planned | Reproducibility, write-up, and upstream attempt | 15–25 h | Publish design and measured tradeoff reports with runnable benchmark commands, raw observations, diagrams, and limits. Prepare one focused, reviewable vLLM or SGLang contribution attempt; external merge is not guaranteed. | Reviewable evidence and transferable engineering judgment. |
@@ -313,9 +337,29 @@ benchmark, Socratic assessment, and publication gates. An exit-evidence row
 does not replace those gates or authorize all implementation steps at once.
 We will explain and agree on one bounded step before its code changes.
 
+Milestone 4's added multi-turn workload is a reproducible benchmark trace,
+not a live agent or tool-execution framework. Include session/turn IDs, long
+repeated system prompts, growing recorded tool histories, short JSON-oriented
+responses, bursty session starts, and fixed or seeded simulated tool delays.
+Replay frozen tokenized histories for comparable inputs across engines; make
+each later turn eligible only after its predecessor completes and its tool
+delay elapses. Record actual submission times and achieved request rate because
+completion-dependent arrivals vary with engine speed. Define failed-turn and
+dependent-turn handling before the run. Prompting for JSON does not add a
+grammar-constrained decoding implementation.
+
+Keep this workload separate from the existing independent-arrival load sweep.
+Report per-turn queue time, TTFT, ITL, and SLO goodput, plus conversation
+completion time with simulated tool delays identified separately. Record the
+cache policy: repeated prefixes are a workload property, not evidence of KV
+reuse. Our initial runtime may recompute them. Match cache policies for the
+controlled comparison; any reference-engine prefix-cache-enabled result is a
+separately labeled configuration. Actual prefix-hit telemetry is applicable
+only where reuse exists. Implementing prefix sharing remains deferred.
+
 ## Possible extensions, subject to evidence and available time
 
-These are outside the 205–340-hour core budget. Their hours are incremental
+These are outside the 215–360-hour core budget. Their hours are incremental
 estimates, not preauthorized work. Choose an extension only after its trigger is
 observed; record the scope decision here before implementation.
 
@@ -337,7 +381,7 @@ still outside scope.
 | Modern model and GPU | Qwen3-8B and its revision are pinned above. Before milestone 2 code, choose a GPU with enough headroom for weights, KV, and workspaces. Use the same GPU for direct baseline comparisons; other GPUs are separate scaling studies. |
 | Numerical contract | Before optimized model code: select prompt suite, `N`, reference backend, error formula, and `epsilon` from a stated numerical rationale. Do not tune the tolerance after seeing a failing implementation. |
 | Block size and preemption | Before each milestone 3 substep: predict logical KV bytes, block slack, recompute cost, and failure modes. Analyze host-swap bandwidth/copy costs without treating a swap implementation as required. Compare predicted and actual costs. |
-| Serving trace and SLOs | Before milestone 4 runs: freeze arrival schedule, length distributions, numeric TTFT/ITL thresholds, denominator rules, and request count sufficient to characterize tails. Publish those inputs with results. |
+| Serving trace and SLOs | Before milestone 4 runs: freeze independent arrivals plus multi-turn histories, dependencies, session starts, tool delays, cache policies, and failure handling; pin length distributions, numeric TTFT/ITL thresholds, denominator rules, and request count sufficient to characterize tails. Publish inputs and actual arrivals with results. |
 | Quantization method and quality suite | Before milestone 5 runs: choose a format supported by the selected GPU/backend and pin the calibration and evaluation setup. At least one quantized path is required; additional formats need a specific question. |
 | Extra optimization | Only after milestone 4 profiling identifies a plausible critical path. Record the predicted mechanism and expected workload before implementing. |
 
@@ -355,7 +399,7 @@ the exact change and reason during review. Update the active milestone checklist
 when its substeps change. At the end of each working step, report completed
 evidence, the next bounded step, and the remaining checklist items.
 
-**Next bounded step:** run the pinned reference on an 80 GB H100-class CUDA GPU,
-preserve its logits and metadata, and inspect measured peak GPU allocation.
-The actual GPU SKU, driver, and software versions become fixed comparison
-metadata at that run. No optimized model path is authorized by this step.
+**Next bounded step:** run the two synthetic CUDA paged-attention tests for
+numerical agreement and causal visibility. The focused CUDA append test passed;
+full Qwen3 execution and GPU attention correctness remain unvalidated.
+The multi-turn trace is future milestone 4 work and does not change this order.
