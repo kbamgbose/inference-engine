@@ -9,6 +9,10 @@ feature follows the
 [Socratic engineering cycle](../.agents/skills/socratic-engineering/SKILL.md):
 design, build, understand, validate, independent assessment, then publish.
 
+See the [engine map](ENGINE.md) for runtime ownership and an example iteration.
+Keep milestone status and evidence here. Use the map to check cross-component
+assumptions when drafting each major design.
+
 ## Project claim we want to earn
 
 Build and explain a single-GPU LLM inference runtime for one pinned, modern
@@ -130,7 +134,7 @@ sequences. Memory estimates use 144 KiB of logical BF16 KV payload per
 processed token per sequence, excluding allocator and attention workspace.
 
 Milestone 2 checklist (the reference run is preserved; candidate executor work
-is at **build**, with CPU plan validation and code study):
+is at **build**, with component validation and code study):
 
 1. **Complete:** freeze exact prompt/token fixtures and hashes with the pinned
    tokenizer. Fixture generation used Transformers 5.20.2; this does not yet
@@ -188,7 +192,7 @@ Candidate executor checklist (the boundary into milestone 3's paged runtime):
    physical addressing, page boundaries, partial-prefill output suppression,
    dtypes, invalid ownership, and offset overflow. No GPU KV is allocated or
    written, and request state is not advanced.
-2. **CPU reservation and CUDA append validated; attention adapter awaiting CUDA checks:**
+2. **CPU reservation, CUDA append, and synthetic CUDA attention validated:**
    `inference_engine/page_allocator.py` owns a fixed page-ID pool. Whole-batch
    reservation checks capacity before mutation; commit advances cached lengths,
    abort returns only newly reserved pages, and release retires an allocation
@@ -227,16 +231,66 @@ Candidate executor checklist (the boundary into milestone 3's paged runtime):
    must leave unaffected outputs exactly unchanged. These are not replacements
    for the existing full-model logit criteria. Local combined validation:
    25 passed, 3 CUDA tests skipped; the earlier append GPU pass stands separately.
-   **Next:** run `tests.test_paged_attention.PagedAttentionCudaTests` on CUDA.
-   No attention GPU result or end-to-end model correctness is claimed yet.
+   On 2026-12-11, the RunPod run of
+   `python -m unittest tests.test_paged_attention.PagedAttentionCudaTests -v`
+   reported `Ran 2 tests in 15.864s` and `OK` (no skip). This supplied terminal
+   result validates the synthetic mixed-phase and single-phase cases, numerical
+   bounds, and visibility perturbations. It does not establish full-model
+   correctness or attention performance; elapsed time includes the test harness.
+   Packed decoder-layer and model-forward assembly are implemented below;
+   full-model GPU validation remains.
    The caller must keep the allocator
    reservation and plan consistent; storage checks geometry, not ownership.
    Abort does not erase KV bytes; the caller must ensure GPU work has finished
    and overwrite uncommitted positions before exposure.
-3. Connect the packed model path using loaded HF submodules (including Q/K
-   normalization before RoPE), plan attention once per phase per iteration,
-   and validate against the saved cached HF reference. Preserve the existing
-   numerical criteria and report failures rather than widening them silently.
+3. **Packed layer and model-forward wiring implemented; GPU model parity pending:**
+   `inference_engine/packed_qwen3.py` borrows the loaded HF submodules without
+   copying weights or calling `Qwen3DecoderLayer.forward`. Packed token rows
+   pass through input normalization, Q/K/V projection, per-head Q/K normalization,
+   externally prepared RoPE, paged KV append, paged attention, output projection,
+   and the two residual connections around attention/MLP. The caller prepares
+   cosine/sine tables once per forward using request-local absolute positions;
+   the layer neither plans attention nor commits allocator state.
+   Four CPU tests in `tests/test_packed_qwen3.py` cover independent HF request
+   comparison across unequal prefills followed by mixed decode/continued
+   prefill, Q/K/V and final outputs, invalid inputs/configuration, and exception
+   propagation after append. These use tiny random BF16 HF modules and a dense
+   attention test double, not FlashInfer. Synthetic wiring comparisons use
+   `atol=0.01, rtol=0.01`; the full-model logit criteria are unchanged.
+   On 2026-12-13, local Transformers 5.20.2 validation passed 29 tests with
+   3 CUDA skips across the five focused suites. This does not validate the
+   combined layer on the pinned Transformers 5.27.0/H100 reference stack.
+   `PackedQwen3Model` now assembles embeddings, once-per-forward RoPE and
+   append metadata, once-per-phase attention planning, all decoder layers,
+   final normalization, and selected-row vocabulary projection. Its output
+   includes BF16 logits, request IDs, and a CPU snapshot of logit row indices.
+   Partial-prefill-only batches execute all layers but skip vocabulary projection.
+   Token IDs enter as a validated CPU int64 vector already in packed plan order.
+   This first model executor owns a synchronous completion boundary: it drains
+   submitted CUDA work before returning or retiring attention metadata, including
+   after computation failures. A completion/cleanup failure disables reuse and
+   exposes `requires_worker_restart`; pages must not be recycled in that case.
+   The caller still owns reservation and commit/abort. No generation loop,
+   scheduler integration, or automatic rollback is implemented.
+   Seven additional CPU tests compare a tiny two-layer model with independent
+   cached HF requests, verify output ownership and suppressed partial-prefill
+   logits, check once-per-forward preparation, and inject planning/computation/
+   completion failures. On 2026-12-13, the five focused suites passed 36 tests
+   with 3 CUDA skips using local Transformers 5.20.2. Synthetic logit bounds
+   remain `atol=0.01, rtol=0.01`, with exact greedy IDs on the tiny fixtures;
+   these tests do not establish Qwen3-8B/FlashInfer parity or performance.
+   Review follow-ups agreed on 2026-12-15, before further candidate validation:
+   preserve the existing implementation/tests and workflow docs in Git, then
+   fix partial-plan publication in `PagedAttention.begin_forward` as a bounded
+   change with a failure/retry test. Remove redundant host/device planning
+   round-trips before performance benchmarking and revalidate on CUDA after
+   that change. Explicit append-metadata contiguity checks remain optional
+   hardening, not a reproduced current-path bug. The focused suites again
+   passed 36 tests with 3 CUDA skips on 2026-12-15; this is local evidence.
+   Then add a candidate-validation runner replaying saved cached HF prefixes,
+   with logit/greedy comparisons, peak memory, and installed NVIDIA driver
+   metadata. Execute it on the pinned GPU stack, preserving the existing
+   numerical criteria and reporting failures rather than widening them silently.
 4. Connect heterogeneous execution to scheduler lifecycle, cancellation,
    admission, and recompute preemption under milestone 3. Validate isolation
    and page reuse under churn before mixed-arrival GPU measurement. Prefix
@@ -399,7 +453,9 @@ the exact change and reason during review. Update the active milestone checklist
 when its substeps change. At the end of each working step, report completed
 evidence, the next bounded step, and the remaining checklist items.
 
-**Next bounded step:** run the two synthetic CUDA paged-attention tests for
-numerical agreement and causal visibility. The focused CUDA append test passed;
-full Qwen3 execution and GPU attention correctness remain unvalidated.
+**Next bounded step:** after the Git checkpoint, fix partial-plan publication
+and test failure/retry behavior in paged attention. Model-forward assembly is
+already implemented. The saved-reference candidate-validation runner follows
+the review cleanup; GPU execution follows preparation of that runner.
+Qwen3-8B/FlashInfer end-to-end correctness and performance remain unvalidated.
 The multi-turn trace is future milestone 4 work and does not change this order.
