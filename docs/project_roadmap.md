@@ -287,10 +287,42 @@ Candidate executor checklist (the boundary into milestone 3's paged runtime):
    that change. Explicit append-metadata contiguity checks remain optional
    hardening, not a reproduced current-path bug. The focused suites again
    passed 36 tests with 3 CUDA skips on 2026-12-15; this is local evidence.
-   Then add a candidate-validation runner replaying saved cached HF prefixes,
-   with logit/greedy comparisons, peak memory, and installed NVIDIA driver
-   metadata. Execute it on the pinned GPU stack, preserving the existing
-   numerical criteria and reporting failures rather than widening them silently.
+   The Git checkpoint is preserved in `11b7f31`. On 2026-12-17,
+   `begin_forward` was changed to prepare both phase results locally before
+   publishing adapter state. A CPU regression test first reproduced retained
+   decode metadata after prefill planning failed, then verified inactive state,
+   blocked execution, and a successful retry with different owners/pages/rows.
+   The five focused suites passed 37 tests with 3 CUDA skips. Wrapper test
+   doubles establish adapter lifecycle behavior, not FlashInfer-internal
+   rollback or GPU recovery. GPU completion remains the executor's obligation;
+   allocator commit/abort remains the caller's obligation.
+   Also on 2026-12-17, attention planning was changed to retain read-only CPU
+   query/page offsets and last-page lengths, copying only physical page indices
+   in the adapter. FlashInfer 0.7.7 stages the required execution buffers;
+   `non_blocking=False`, once-per-phase planning, and completion ownership are
+   unchanged. A local device-placement regression test failed before the change
+   and passed after it, using PyTorch's storage-free meta device and wrapper
+   doubles. The five focused suites passed 38 tests with 3 CUDA skips.
+   This verifies argument placement and existing CPU contracts, not actual
+   CUDA transfers, FlashInfer parity, or a measured latency improvement.
+   The existing CUDA attention tests must be rerun on the pinned stack.
+   **Candidate checker implemented locally on 2026-12-17:**
+   `inference_engine/qwen3_candidate.py` validates the saved artifact, requires
+   the recorded software/GPU environment plus FlashInfer 0.7.7, and captures
+   the installed driver using `nvidia-smi` before loading weights. The original
+   reference driver remains unknown. It drives real page reservations/plans and
+   `PackedQwen3Model`, replaying one case at a time with teacher-forced reference
+   tokens. It reports every logit-bound/greedy comparison, cache lengths, page
+   counts, and allocated/reserved CUDA peaks including the fixed pool/workspaces.
+   Numerical mismatches continue replay but fail acceptance; execution failures
+   stop and are saved in JSON. Unsafe completion failures prevent page reuse.
+   Existing output files cannot be overwritten; failed acceptance exits nonzero.
+   Nine CPU tests cover replay, mismatch isolation, page-boundary cleanup versus
+   failed-worker retention, invalid outputs/artifacts, driver capture, and report
+   failure behavior. Seven focused suites passed 51 tests with 3 CUDA skips.
+   The actual saved artifact passed CPU preflight (8/16/16 rows, vocabulary
+   151936). No Qwen3-8B candidate GPU result or performance claim exists yet.
+   Execute on the pinned GPU stack without silently changing numerical criteria.
 4. Connect heterogeneous execution to scheduler lifecycle, cancellation,
    admission, and recompute preemption under milestone 3. Validate isolation
    and page reuse under churn before mixed-arrival GPU measurement. Prefix
@@ -453,9 +485,11 @@ the exact change and reason during review. Update the active milestone checklist
 when its substeps change. At the end of each working step, report completed
 evidence, the next bounded step, and the remaining checklist items.
 
-**Next bounded step:** after the Git checkpoint, fix partial-plan publication
-and test failure/retry behavior in paged attention. Model-forward assembly is
-already implemented. The saved-reference candidate-validation runner follows
-the review cleanup; GPU execution follows preparation of that runner.
+**Publication checkpoint (2026-12-18):** the review fixes, candidate checker,
+tests, and documentation are included together after checking remote changes.
+**Next bounded step:** prepare the pinned H100 validation session.
+The partial-plan fix, planning-transfer cleanup, and candidate checker are locally
+tested; model-forward assembly is implemented. On the next authorized GPU session,
+rerun the CUDA append/attention tests before executing the full-model checker.
 Qwen3-8B/FlashInfer end-to-end correctness and performance remain unvalidated.
 The multi-turn trace is future milestone 4 work and does not change this order.

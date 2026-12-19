@@ -115,8 +115,13 @@ page-ID order. Positions are `[16,0,1,2]`, output rows `[0,3]`, output owners
 `(A,B)`. Metadata for kernel addresses is int32; positions for RoPE and output
 selection use int64. Each attention phase gets its own rebased offsets.
 
-**4. Prepare the model forward.** Copy token IDs and metadata to the GPU,
-plan both attention phases, embed the four tokens into `[4,4096]`, and compute
+**4. Prepare the model forward.** Copy token IDs, positions, output-row indices,
+and append metadata to the GPU. For attention planning, retain read-only CPU
+`qo_indptr`, page `indptr`, and `last_page_len`; copy physical page indices to
+the GPU. FlashInfer reads the host tables to plan work and stages its own
+device execution buffers. Retain the plan and staged metadata through GPU
+completion; do not mutate the borrowed CPU tables during the forward.
+Plan both attention phases, embed the four tokens into `[4,4096]`, and compute
 cosine/sine tables `[4,128]` from logical positions. Do this once per forward,
 not 36 times. The default RoPE parameters come from the loaded model.
 
@@ -199,6 +204,16 @@ For saved-reference acceptance, compare FP32-converted logit vectors using
 `abs(candidate-reference) <= 0.125 + 0.02*abs(reference)` at every entry and
 require exact greedy IDs. A near tie explains a failure; it does not waive it.
 Synthetic CPU/attention-test bounds are separate from that acceptance gate.
+
+[Candidate checker](../inference_engine/qwen3_candidate.py) supplies a minimal
+validation caller for the packed model: reserve, build a plan, execute, check
+output ownership/logits, commit, and finally release. It replays the three saved
+HF cases individually. Decode always consumes the previous reference token,
+even after a candidate greedy mismatch, to keep later comparisons on the same
+prefix. Numerical mismatches remain failures but allow diagnostic replay;
+execution failures stop the run. A completion failure forbids abort/reuse.
+This is not the serving coordinator or a mixed-arrival benchmark. Its per-case
+PyTorch memory peaks include the fixed resident KV pool and attention workspaces.
 
 ## Expected bottlenecks and how to distinguish them
 

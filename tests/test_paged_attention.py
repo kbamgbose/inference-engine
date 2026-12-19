@@ -1,6 +1,7 @@
 """Independent dense attention oracle and phase/visibility contract tests."""
 
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import torch
@@ -38,6 +39,53 @@ def mixed_requests():
 
 
 class PagedAttentionContractTests(unittest.TestCase):
+    def test_prefill_plan_failure_leaves_adapter_inactive_and_retry_uses_new_plan(self):
+        # Exercise the real lifecycle on CPU with wrapper test doubles, without
+        # constructing CUDA workspaces or claiming FlashInfer recovery coverage.
+        attention = object.__new__(PagedAttention)
+        attention.pool = PagedKVPool(num_pages=9, num_layers=1, device="cpu")
+        attention.num_q_heads = 32
+        attention._decode_wrapper, attention._prefill_wrapper = Mock(), Mock()
+        attention._plan = attention._decode = attention._prefill = None
+        failed = build_forward_plan(mixed_requests(), num_pages=9, max_context=64)
+        attention._prefill_wrapper.plan.side_effect = RuntimeError("prefill planning failed")
+
+        with self.assertRaisesRegex(RuntimeError, "prefill planning failed"):
+            attention.begin_forward(failed)
+        attention._decode_wrapper.plan.assert_called_once()
+        attention._prefill_wrapper.plan.assert_called_once()
+        self.assertIsNone(attention._plan)
+        self.assertIsNone(attention._decode)
+        self.assertIsNone(attention._prefill)
+        with self.assertRaisesRegex(RuntimeError, "Begin a forward"):
+            attention.run_layer(0, torch.zeros(24, 32, 128, dtype=torch.bfloat16))
+        attention._decode_wrapper.run.assert_not_called()
+        attention._prefill_wrapper.run.assert_not_called()
+
+        # Different owners, pages, and row counts expose stale phase metadata.
+        retry = build_forward_plan([
+            RequestAppend("new-prefill", "prefill", 0, 2, (3,)),
+            RequestAppend("new-decode", "decode", 1, 1, (0,)),
+        ], num_pages=9, max_context=64)
+        attention._prefill_wrapper.plan.side_effect = None
+        attention.begin_forward(retry)
+        self.assertIs(attention._plan, retry)
+        self.assertEqual(attention._decode.request_ids, ("new-decode",))
+        self.assertEqual(attention._prefill.request_ids, ("new-prefill",))
+        self.assertEqual(attention._decode.pages.indices.tolist(), [0])
+        self.assertEqual(attention._prefill.pages.indices.tolist(), [3])
+        self.assertEqual(attention._decode_wrapper.plan.call_count, 2)
+        self.assertEqual(attention._prefill_wrapper.plan.call_count, 2)
+        attention._decode_wrapper.run.side_effect = lambda q, cache, out: out.fill_(1)
+        attention._prefill_wrapper.run.side_effect = lambda q, cache, out: out.fill_(2)
+        actual = attention.run_layer(0, torch.zeros(3, 32, 128, dtype=torch.bfloat16))
+        expected = torch.tensor([1, 2, 2], dtype=torch.bfloat16)[:, None, None].expand_as(actual)
+        torch.testing.assert_close(actual, expected)
+        attention.end_forward()
+        self.assertIsNone(attention._plan)
+        self.assertIsNone(attention._decode)
+        self.assertIsNone(attention._prefill)
+
     def test_phase_planning_pins_mask_scale_dtype_and_rebased_tables(self):
         pool = PagedKVPool(num_pages=9, num_layers=1, device="cpu")
         plan = build_forward_plan(mixed_requests(), num_pages=9, max_context=64)
@@ -59,6 +107,30 @@ class PagedAttentionContractTests(unittest.TestCase):
         self.assertEqual(p.pages.indptr.tolist(), [0, 2, 4])
         self.assertEqual(p.qo_indptr.tolist(), [0, 19, 22])
         self.assertNotEqual(p.pages.indices.data_ptr(), plan.prefill.pages.indices.data_ptr())
+
+    def test_planning_keeps_host_tables_and_stages_only_page_indices(self):
+        # The meta device has no backing storage. It distinguishes host inputs
+        # from staged inputs locally; this does not execute a CUDA transfer.
+        pool = SimpleNamespace(device=torch.device("meta"), num_kv_heads=8,
+                               page_size=16, head_dim=128)
+        plan = build_forward_plan(mixed_requests(), num_pages=9, max_context=64)
+        for phase, prefill in ((plan.decode, False), (plan.prefill, True)):
+            with self.subTest(prefill=prefill):
+                wrapper = Mock()
+                staged = _plan_phase(wrapper, phase, pool, 32, prefill=prefill)
+                self.assertIs(staged.qo_indptr, phase.qo_indptr)
+                self.assertIs(staged.pages.indptr, phase.pages.indptr)
+                self.assertIs(staged.pages.last_page_len, phase.pages.last_page_len)
+                self.assertEqual(staged.pages.indices.device, pool.device)
+                self.assertEqual(staged.pages.indices.dtype, torch.int32)
+                self.assertEqual(staged.pages.indices.shape, phase.pages.indices.shape)
+                args = wrapper.plan.call_args.args
+                host_tables = (args[0], args[1], args[3]) if prefill else (args[0], args[2])
+                for tensor in host_tables:
+                    self.assertEqual(tensor.device.type, "cpu")
+                    self.assertEqual(tensor.dtype, torch.int32)
+                    self.assertTrue(tensor.is_contiguous())
+                self.assertIs(args[2 if prefill else 1], staged.pages.indices)
 
     def test_output_rows_stay_packed_and_run_does_not_replan(self):
         pool = PagedKVPool(num_pages=9, num_layers=2, device="cpu")

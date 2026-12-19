@@ -18,15 +18,19 @@ WORKSPACE_BYTES = 128 * 1024 * 1024  # Per phase; persistent, zeroed at first us
 
 def _plan_phase(wrapper, phase: AttentionPlan | None, pool: PagedKVPool,
                 num_q_heads: int, *, prefill: bool) -> AttentionPlan | None:
-    """Stage one phase's rebased tables and plan once, not once per layer."""
+    """Keep planning offsets/lengths on CPU; stage page IDs once per forward."""
     if phase is None:
         return None
-    pages = PageTable(*(tensor.to(pool.device, copy=True) for tensor in (
-        phase.pages.indptr, phase.pages.indices, phase.pages.last_page_len,
-    )))
+    # FlashInfer 0.7.7 reads offsets/lengths on the host and stages its own
+    # execution buffers. Pre-copying these to CUDA forces a blocking readback.
+    # Borrow the builder's read-only CPU tables; retain them until completion.
+    pages = PageTable(
+        phase.pages.indptr, phase.pages.indices.to(pool.device, copy=True),
+        phase.pages.last_page_len,
+    )
     staged = AttentionPlan(
         phase.request_ids, phase.token_start, phase.token_end,
-        phase.qo_indptr.to(pool.device, copy=True), pages,
+        phase.qo_indptr, pages,
     )
     options = dict(
         num_qo_heads=num_q_heads, num_kv_heads=pool.num_kv_heads,
@@ -93,13 +97,13 @@ class PagedAttention:
             raise RuntimeError("End the active forward before replanning")
         if (plan.num_pages, plan.page_size) != (self.pool.num_pages, self.pool.page_size):
             raise ValueError("Plan and pool geometry differ")
-        self._decode = self._prefill = None
-        # Publish readiness only if both plans succeed. A failed plan cannot run.
-        self._decode = _plan_phase(self._decode_wrapper, plan.decode, self.pool,
-                                   self.num_q_heads, prefill=False)
-        self._prefill = _plan_phase(self._prefill_wrapper, plan.prefill, self.pool,
-                                    self.num_q_heads, prefill=True)
-        self._plan = plan
+        # Keep phase metadata local until both plans succeed. This publishes a
+        # complete adapter state; it does not roll back wrapper-internal state.
+        decode = _plan_phase(self._decode_wrapper, plan.decode, self.pool,
+                             self.num_q_heads, prefill=False)
+        prefill = _plan_phase(self._prefill_wrapper, plan.prefill, self.pool,
+                              self.num_q_heads, prefill=True)
+        self._decode, self._prefill, self._plan = decode, prefill, plan
 
     def run_layer(self, layer_index: int, queries: torch.Tensor) -> torch.Tensor:
         """Enqueue attention after this layer's append on the same CUDA stream."""
