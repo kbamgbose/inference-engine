@@ -196,6 +196,72 @@ class Qwen3CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "cache did not advance"):
             compare_hf_case(model, [7, 8, 9], [1, 2, 3], self.reference, cached=True)
 
+    def test_full_medium_fused_control_and_direct_comparison_use_saved_prefixes(self):
+        # Match medium's actual token counts and page crossing, with tiny fake
+        # logits. This exercises orchestration, not a CUDA FlashAttention kernel.
+        reference = torch.zeros(16, 24)
+        reference[:, 1] = 4
+        fused_rows = reference.clone()
+        fused_rows[9, 2] = 8  # Fused winner differs from the saved teacher token.
+        config = SimpleNamespace(_attn_implementation="sdpa")
+        cache = SimpleNamespace(length=0)
+        cache.get_seq_length = lambda: cache.length
+        calls = []
+        flags = lambda: (torch.backends.cuda.flash_sdp_enabled(), torch.backends.cuda.math_sdp_enabled(),
+                         torch.backends.cuda.mem_efficient_sdp_enabled(), torch.backends.cuda.cudnn_sdp_enabled())
+        original_flags = flags()
+        def forward(**kwargs):
+            self.assertEqual(flags(), (True, False, False, False))
+            step = len(calls)
+            self.assertIs(kwargs["past_key_values"], None if step == 0 else cache)
+            calls.append(kwargs["input_ids"].tolist()[0])
+            cache.length += kwargs["input_ids"].numel()
+            return SimpleNamespace(logits=fused_rows[step].bfloat16()[None, None], past_key_values=cache)
+        model = Mock(device=torch.device("cpu"), config=config,
+                     model=SimpleNamespace(layers=[SimpleNamespace(self_attn=SimpleNamespace(config=config))]),
+                     side_effect=forward)
+        hf_result, captured = candidate.compare_hf_fused_case(model, [7] * 534, [1] * 16, reference)
+        self.assertEqual(flags(), original_flags)
+        self.assertFalse(hf_result["passed"])
+        self.assertEqual(calls, [[7] * 534] + [[1]] * 15)
+        self.assertEqual(captured.dtype, torch.float32)
+        self.assertEqual(captured.device.type, "cpu")
+        torch.testing.assert_close(captured, fused_rows, atol=0, rtol=0)
+
+        allocator = PageAllocator(num_pages=35, page_size=16, max_context=600)
+        executor = FakeExecutor(fused_rows, allocator)
+        result = compare_case(executor, allocator, [7] * 534, [1] * 16, reference,
+                              request_id="medium", hf_fused_logits=captured)
+        self.assertFalse(result["passed"])  # Candidate differs from saved eager at step 10.
+        self.assertTrue(result["candidate_vs_hf_fused"]["passed"])
+        self.assertEqual(result["candidate_vs_hf_fused"]["steps"][9]["reference_greedy_id"], 2)
+        self.assertEqual(result["steps"][9]["reference_greedy_id"], 1)
+        self.assertEqual(executor.calls[10][0], [1])  # Never feed fused/candidate argmax=2.
+        self.assertEqual([r["cached_positions_after_forward"] for r in result["steps"]], list(range(534, 550)))
+        self.assertEqual([r["allocated_pages"] for r in result["steps"]], [34] * 11 + [35] * 5)
+        self.assertEqual(allocator.free_page_count, 35)
+        bad = captured.clone()
+        bad[0, 0] = float("nan")
+        with self.assertRaisesRegex(ValueError, "HF fused logits"):
+            compare_case(executor, allocator, [7] * 534, [1] * 16, reference,
+                         request_id="medium", hf_fused_logits=bad)
+        self.assertEqual(allocator.free_page_count, 35)
+
+    def test_fused_hf_requires_sdpa_and_restores_flags_on_kernel_failure(self):
+        config = SimpleNamespace(_attn_implementation="sdpa")
+        model = Mock(device=torch.device("cpu"), config=config,
+                     model=SimpleNamespace(layers=[SimpleNamespace(self_attn=SimpleNamespace(config=config))]),
+                     side_effect=RuntimeError("No available kernel"))
+        before = torch.backends.cuda.math_sdp_enabled()
+        with self.assertRaisesRegex(RuntimeError, "No available kernel"):
+            candidate.compare_hf_fused_case(model, [7, 8, 9], [1, 2, 3], self.reference)
+        self.assertEqual(torch.backends.cuda.math_sdp_enabled(), before)
+        model.assert_called_once()  # No retry/fallback with another backend.
+        config._attn_implementation = "eager"
+        with self.assertRaisesRegex(ValueError, "requires SDPA"):
+            candidate.compare_hf_fused_case(model, [7, 8, 9], [1, 2, 3], self.reference)
+        model.assert_called_once()
+
     def test_completed_execution_failure_aborts_growth_and_releases_history(self):
         self.executor.fail_at = 2  # Cross a page boundary after two committed steps.
         with self.assertRaisesRegex(RuntimeError, "injected execution"):
@@ -351,6 +417,44 @@ class Qwen3CandidateTests(unittest.TestCase):
             self.assertTrue(report["passed"])
             self.assertIsNone(report["kv_pool"])
             self.assertEqual(report["criteria"]["version"], "distribution-v1")
+
+            # Fused mode runs only medium, loads SDPA once, and reports the
+            # direct pair independently even when eager comparisons fail.
+            replacements["load_fixtures"].return_value = [
+                {"name": name, "input_ids": [7, 8, 9]} for name in ("short", "medium", "long")]
+            multi_reference = {**reference, "cases": reference["cases"] * 3}
+            replacements["load_reference"].return_value = (
+                multi_reference, {name: self.reference for name in ("short", "medium", "long")})
+            control = {"passed": False, "steps": [failed_row]}
+            direct = {"passed": True, "steps": [compare_logits(self.reference[0], self.reference[0])]}
+            for index, outcome in enumerate((
+                    {"passed": False, "steps": [failed_row], "candidate_vs_hf_fused": direct},
+                    RuntimeError("candidate failed after HF"))):
+                path = Path(tmp) / f"fused{index}.json"
+                with ExitStack() as stack:
+                    stack.enter_context(patch.multiple(candidate, **replacements))
+                    stack.enter_context(patch.object(candidate.torch, "cuda", cuda))
+                    loader = stack.enter_context(patch.object(candidate.AutoModelForCausalLM, "from_pretrained", return_value=model))
+                    hf = stack.enter_context(patch.object(candidate, "compare_hf_fused_case", return_value=(control, self.reference)))
+                    comparison = Mock(side_effect=outcome) if isinstance(outcome, Exception) else Mock(return_value=outcome)
+                    stack.enter_context(patch.object(candidate, "compare_case", comparison))
+                    stack.enter_context(patch("sys.argv", ["checker", "--mode", "medium-fused", "--output-json", str(path)]))
+                    stack.enter_context(patch("builtins.print"))
+                    with self.assertRaises(SystemExit) as error:
+                        main()
+                    self.assertEqual(error.exception.code, 1)
+                    loader.assert_called_once()
+                    self.assertEqual(loader.call_args.kwargs["attn_implementation"], "sdpa")
+                    hf.assert_called_once()
+                    comparison.assert_called_once()
+                    self.assertEqual(comparison.call_args.kwargs["request_id"], "medium")
+                    self.assertIs(comparison.call_args.kwargs["hf_fused_logits"], self.reference)
+                report = json.loads(path.read_text())
+                self.assertEqual([case["name"] for case in report["cases"]], ["medium"])
+                self.assertFalse(report["hf_control_backend"]["fallback_allowed"])
+                self.assertFalse(report["comparison_passed"]["hf_fused_vs_saved_eager"])
+                self.assertEqual(report["comparison_summaries"]["hf_fused_vs_saved_eager"]["measured_steps"], 1)
+                self.assertEqual(report["comparison_passed"]["candidate_vs_hf_fused"], not isinstance(outcome, Exception))
 
 
 if __name__ == "__main__":

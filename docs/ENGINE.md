@@ -227,6 +227,27 @@ or FlashInfer requirement in those modes. Each report records per-step gates,
 near-tie warnings, and observed metric maxima; no automatic tolerance adjustment
 occurs. CPU metric work and these sequential runs are not serving benchmarks.
 
+`--mode medium-fused` runs all 16 medium steps (534-token prefill plus 15 cached
+decode forwards). It loads the shared BF16 weights once, configures HF as SDPA,
+and restricts its execution to PyTorch `SDPBackend.FLASH_ATTENTION`. Every HF
+layer must be configured for SDPA; unsupported kernels cause an execution
+error rather than fallback. HF backend flags are restored before the candidate
+runs through its unchanged FlashInfer `fa2` wrappers. These are different fused
+implementations, not an identical-kernel comparison.
+
+The HF control retains about 9.3 MiB of FP32 logit rows on CPU, releases its HF
+cache on return, and then the candidate replays the same saved eager tokens
+with its own paged cache. A changed HF/candidate prediction never changes either
+path's later inputs. The candidate scores are compared directly against both
+saved eager and freshly captured HF fused rows. Each pair selects top-20 tokens
+and computes margins from its own reference vector; the new HF rows need not
+have the same argmax as the saved tokens. JSON `comparison_summaries` and
+`comparison_passed` name all three pairs separately. The primary `summary`
+remains candidate-versus-saved-eager. Overall `passed` requires all three pairs
+to pass the provisional gates, so inspect the direct pair independently even
+if the command exits 1. Combined HF/candidate memory peaks are not comparable
+performance measurements. No new medium-fused GPU result has been collected yet.
+
 ## Expected bottlenecks and how to distinguish them
 
 These are hypotheses for Qwen3, not measurements of the new runtime. Earlier

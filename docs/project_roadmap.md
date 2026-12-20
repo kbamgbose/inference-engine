@@ -92,8 +92,8 @@ The first oracle is the pinned Hugging Face `Qwen3ForCausalLM` and tokenizer,
 loaded in BF16 on one CUDA GPU with `attn_implementation="eager"`, evaluation
 mode, and inference mode. The exact Transformers/PyTorch/CUDA versions and GPU
 will be recorded with the first run; do not silently change them within a
-comparison. Eager attention is a transparent correctness oracle, not a serving
-performance baseline. The workload uses the pinned Qwen chat template with
+comparison. Eager attention is an inspectable reference implementation, not a
+higher-precision truth or serving performance baseline. The workload uses the pinned Qwen chat template with
 `enable_thinking=False`, `add_generation_prompt=True`, no sampling, and no
 padding for a single request. The reference emits up to 16 greedy tokens,
 stopping after the configured EOS token `151645`; compare the selected EOS ID
@@ -135,6 +135,16 @@ BF16 error budget or a candidate correctness certificate. Review calibration
 before accepting the proposed gates. Layer diagnostics are deferred unless JS or
 top-20 log-probability discrepancies warrant localization; centered-p99 or greedy
 failures remain visible and unresolved, rather than silently waived.
+
+The agreed follow-up is `--mode medium-fused`: all 16 medium steps, cached HF
+with SDPA forced to PyTorch FlashAttention, followed by the existing paged
+FlashInfer candidate using the same loaded weights and saved eager prefixes.
+The checker compares HF fused versus saved eager, candidate versus saved eager,
+and directly candidate versus HF fused. Unsupported FlashAttention execution
+fails without fallback. Fresh HF logits are held briefly on CPU for the direct
+pair, not substituted into the historical reference artifact. Per-pair thresholds
+are unchanged; top-20 selection and greedy margins use that pair's reference.
+This is a fused-versus-fused control, not identical kernels or layer diagnostics.
 
 The fixed input suite is
 [tests/fixtures/qwen3_reference_inputs.json](../tests/fixtures/qwen3_reference_inputs.json):
@@ -342,9 +352,12 @@ Candidate executor checklist (the boundary into milestone 3's paged runtime):
    0/40 passes under the original raw-logit gate, and no reported execution
    errors. This is correctness evidence on independent requests, not performance
    or mixed-batch validation. The 2026-12-20 checker revision implements the
-   distribution metrics and HF comparison modes described above; new GPU runs
-   and calibration are pending. Local metric/replay/report tests pass; no new
-   numerical outcome is inferred from the old aggregate-only report.
+   distribution metrics and HF comparison modes described above. The three
+   `*_metrics_run1.json` GPU reports are now preserved in commit `60bbcbf`.
+   Cached HF reproduces the reference logits exactly; full-prefix HF has 39/40
+   greedy matches (one near-tie warning), and the candidate has 40/40. The
+   provisional gates fail 34/40 and 35/40 steps respectively. Calibration and
+   M2 acceptance remain unresolved; local metric/replay/report tests pass.
 4. Connect heterogeneous execution to scheduler lifecycle, cancellation,
    admission, and recompute preemption under milestone 3. Validate isolation
    and page reuse under churn before mixed-arrival GPU measurement. Prefix
@@ -510,12 +523,42 @@ evidence, the next bounded step, and the remaining checklist items.
 
 **Publication checkpoint (2026-12-18):** the review fixes, candidate checker,
 tests, and documentation are included together after checking remote changes.
-**Current step (2026-12-20):** distribution-aware acceptance/reporting is
-implemented and locally tested. The initial H100 report was fetched and
-fast-forwarded before edits. This workspace has no CUDA; no new full-model run
-has been performed. **Next bounded step:** run HF controls and candidate
-comparisons on the pinned H100 stack, inspect the distribution metrics, and
-review calibration before choosing any further diagnosis. Keep existing reports.
+**Current step (2026-12-20):** the three GPU metric reports were fetched and
+fast-forwarded before offline analysis. Software, GPU, driver, criteria, and
+reference metadata match; all 40 case/step pairs align. The derived
+`benchmarks/qwen3_metrics_paired_run1.csv` preserves HF-full-prefix and candidate
+metrics side by side, with all exported numeric values checked against the JSON.
+Four JS-gate failures overlap; candidate-only JS failures are medium/1 and
+long/1, long/2, long/15. HF-only JS failures are medium/12, medium/15 and
+long/5, long/7, long/14. Candidate medium/14 has the largest JS (0.00231606),
+3.96 times HF at the same step (0.000585136). Medium/8 is the shared worst
+top-20 and centered-p99 step, with larger candidate errors. All three initial
+HF prefills match the reference logits exactly, while candidate prefills differ.
+**Interpretation correction:** initial HF prefill in the cached and full-prefix
+paths performs the same computation, so its observed zero difference is a
+repeatability control, not a cross-kernel BF16 noise estimate. Candidate-only
+prefill failures do not by themselves justify an extra eager-attention adapter.
+Retain those measurements, but separate them when interpreting the HF control.
+Across the 37 decode comparisons, JS failures are HF=9/candidate=6; top-20
+failures are 34/32, with no candidate-only top-20 failure; centered-p99 failures
+are 2/2. Mean top-20 errors are 0.33796/0.35122 and mean centered-p99 errors are
+0.16961/0.16819. Candidate mean JS is larger (0.00012644 versus 0.00009724),
+with a heavier observed worst case, despite its lower median JS and fewer gate
+failures. These are broadly comparable error scales, not demonstrated numerical
+equivalence or a calibrated acceptance guarantee. No threshold was changed and
+no new model run or layer diagnostic was performed during this offline analysis.
+**Agreed next control, implemented locally:** the user selected cached HF fused
+attention across the entire medium case in place of a custom eager adapter or
+prefill-only diagnosis. `qwen3_candidate --mode medium-fused` provides all three
+pairwise comparisons in one report, loads weights once, and preserves the saved
+prefixes even if fused predictions differ. Local tests cover the 16-step replay,
+534-to-549 cache growth, page allocation at step 12, pairwise reference ownership,
+SDPA-only configuration, FlashAttention-only flags/restoration, and report
+failure handling. Those tests use CPU doubles, not actual CUDA attention.
+**Next bounded step:** publish the checker and run it on the pinned H100 stack;
+inspect candidate-versus-HF-fused metrics alongside both eager comparisons.
+No GPU run or numerical acceptance is claimed yet. Preserve existing reports
+and larger observed tail errors rather than relabeling historical gates.
 M2 acceptance and independent assessment remain open; serving performance is
 still unmeasured. GPU provisioning is a separate explicit action.
 The multi-turn trace is future milestone 4 work and does not change this order.

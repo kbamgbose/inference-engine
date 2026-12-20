@@ -9,6 +9,7 @@ import platform
 import subprocess
 
 import torch
+from torch.nn.attention import SDPBackend, sdpa_kernel
 import transformers
 from safetensors.torch import load_file
 from transformers import AutoModelForCausalLM
@@ -193,7 +194,7 @@ def driver_metadata() -> dict:
 @torch.inference_mode()
 def compare_case(executor, allocator: PageAllocator, prompt_ids: list[int],
                  generated_ids: list[int], reference_logits: torch.Tensor,
-                 *, request_id: str) -> dict:
+                 *, request_id: str, hf_fused_logits: torch.Tensor | None = None) -> dict:
     """Replay one isolated request; a greedy mismatch never changes later inputs.
 
     The executor establishes completion. Numerical mismatches still commit the
@@ -202,7 +203,11 @@ def compare_case(executor, allocator: PageAllocator, prompt_ids: list[int],
     retains its reservation and must not reuse pages.
     """
     validate_replay(prompt_ids, generated_ids, reference_logits)
-    steps = []
+    if hf_fused_logits is not None and (
+            hf_fused_logits.shape != reference_logits.shape
+            or not bool(torch.isfinite(hf_fused_logits).all())):
+        raise ValueError("HF fused logits must be finite and match the saved reference shape")
+    steps, fused_steps = [], []
     reservation = None
     try:
         for step, expected_id in enumerate(generated_ids):
@@ -227,6 +232,9 @@ def compare_case(executor, allocator: PageAllocator, prompt_ids: list[int],
             if not bool(torch.isfinite(candidate).all()):
                 raise RuntimeError("Candidate logits contain NaN or infinity")
             metrics = compare_logits(candidate, reference_logits[step])
+            # Inputs still come from saved eager tokens; fused argmax may differ.
+            fused_metrics = (compare_logits(candidate, hf_fused_logits[step])
+                             if hf_fused_logits is not None else None)
             allocator.commit(reservation)
             reservation = None
             steps.append({
@@ -236,6 +244,9 @@ def compare_case(executor, allocator: PageAllocator, prompt_ids: list[int],
                 "allocated_pages": len(append.page_ids),
                 **metrics,
             })
+            if fused_metrics is not None:
+                fused_steps.append({"step": step + 1, "phase": steps[-1]["phase"],
+                                    "forwarded_tokens": len(tokens), **fused_metrics})
             del output, candidate
     finally:
         if not executor.requires_worker_restart:
@@ -243,11 +254,17 @@ def compare_case(executor, allocator: PageAllocator, prompt_ids: list[int],
                 allocator.abort(reservation)
             if allocator.allocation(request_id) is not None:
                 allocator.release(request_id)
-    return {"passed": all(row["passed"] for row in steps), "steps": steps}
+    result = {"passed": all(row["passed"] for row in steps), "steps": steps}
+    if hf_fused_logits is not None:
+        result["candidate_vs_hf_fused"] = {
+            "passed": all(row["passed"] for row in fused_steps), "steps": fused_steps,
+        }
+    return result
 
 
 @torch.inference_mode()
-def compare_hf_case(model, prompt_ids, generated_ids, reference_logits, *, cached: bool) -> dict:
+def compare_hf_case(model, prompt_ids, generated_ids, reference_logits, *, cached: bool,
+                    capture_logits: list[torch.Tensor] | None = None) -> dict:
     """Measure HF repeatability or full-prefix sensitivity with the identical metrics.
 
     Both modes teacher-force saved tokens, even after a near-tie disagreement.
@@ -269,14 +286,35 @@ def compare_hf_case(model, prompt_ids, generated_ids, reference_logits, *, cache
             cache = outputs.past_key_values
             if cache is None or cache.get_seq_length() != len(prompt_ids) + step:
                 raise RuntimeError("HF cache did not advance by the forwarded tokens")
-        metrics = compare_logits(outputs.logits[0, -1], reference_logits[step])
+        row = outputs.logits[0, -1].float().cpu()
+        metrics = compare_logits(row, reference_logits[step])
+        if capture_logits is not None:
+            capture_logits.append(row.clone())
         steps.append({"step": step + 1,
                       "phase": ("prefill" if step == 0 else "decode") if cached else "full_prefix",
                       "forwarded_tokens": len(tokens),
                       "cached_positions_after_forward": cache.get_seq_length() if cached else None,
                       **metrics})
-        del outputs
+        del outputs, row
     return {"passed": all(row["passed"] for row in steps), "steps": steps}
+
+
+def compare_hf_fused_case(model, prompt_ids, generated_ids, reference_logits):
+    """Require HF SDPA plus FlashAttention only; restore backend flags on exit.
+
+    CPU logits survive only until the paired candidate run finishes. The HF
+    cache is local to compare_hf_case and is released before candidate execution.
+    An unsupported kernel is an execution failure, never an eager/math fallback.
+    """
+    if (model.config._attn_implementation != "sdpa"
+            or any(layer.self_attn.config._attn_implementation != "sdpa"
+                   for layer in model.model.layers)):
+        raise ValueError("Fused HF control requires SDPA in every layer")
+    rows = []
+    with sdpa_kernel(SDPBackend.FLASH_ATTENTION):
+        result = compare_hf_case(model, prompt_ids, generated_ids, reference_logits,
+                                 cached=True, capture_logits=rows)
+    return result, torch.stack(rows)
 
 
 def main() -> None:
@@ -284,13 +322,20 @@ def main() -> None:
     parser.add_argument("--reference-dir", type=Path, default=DEFAULT_REFERENCE_DIR)
     parser.add_argument("--fixtures", type=Path, default=FIXTURES)
     parser.add_argument("--output-json", required=True, type=Path)
-    parser.add_argument("--mode", choices=("candidate", "hf-cached", "hf-full-prefix"), default="candidate",
-                        help="Candidate validation, HF repeatability, or HF shape-sensitivity calibration")
+    parser.add_argument("--mode", choices=("candidate", "hf-cached", "hf-full-prefix", "medium-fused"),
+                        default="candidate",
+                        help="Standard comparisons, or all medium steps with HF forced FlashAttention and candidate")
     args = parser.parse_args()
     if args.output_json.exists() or not args.output_json.parent.is_dir():
         parser.error("--output-json must be a new file in an existing directory")
     fixtures = load_fixtures(args.fixtures)
     reference, tensors = load_reference(args.reference_dir, fixtures)
+    fused = args.mode == "medium-fused"
+    pairs = list(zip(fixtures, reference["cases"]))
+    if fused:
+        pairs = [(fixture, saved) for fixture, saved in pairs if fixture["name"] == "medium"]
+        if len(pairs) != 1:
+            parser.error("--mode medium-fused requires exactly one medium fixture")
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         parser.error("Candidate validation requires a BF16-capable CUDA GPU")
     software = {"python": platform.python_version(), "torch": torch.__version__,
@@ -300,8 +345,9 @@ def main() -> None:
                 "compute_capability": [gpu.major, gpu.minor]}
     if software != reference["software"] or hardware != reference["hardware"]:
         parser.error("Software or GPU differs from the saved reference run")
-    installed = version("flashinfer-python") if args.mode == "candidate" else None
-    if args.mode == "candidate" and installed != FLASHINFER_VERSION:
+    uses_candidate = args.mode == "candidate" or fused
+    installed = version("flashinfer-python") if uses_candidate else None
+    if uses_candidate and installed != FLASHINFER_VERSION:
         parser.error(f"Expected flashinfer-python {FLASHINFER_VERSION}, found {installed}")
     driver = driver_metadata()
     if driver["version"] is None:
@@ -309,30 +355,32 @@ def main() -> None:
 
     model = AutoModelForCausalLM.from_pretrained(
         MODEL_ID, revision=REVISION, dtype=torch.bfloat16,
-        attn_implementation="eager", use_safetensors=True,
+        attn_implementation="sdpa" if fused else "eager", use_safetensors=True,
     ).to("cuda:0").eval()
     if model.config.eos_token_id != EOS_TOKEN_ID or model.config.vocab_size != VOCAB_SIZE:
         raise RuntimeError("Pinned model configuration changed")
     largest_target = max(len(f["input_ids"]) + len(s["generated_ids"]) - 1
-                         for f, s in zip(fixtures, reference["cases"]))
+                         for f, s in pairs)
     if largest_target > model.config.max_position_embeddings:
         raise ValueError("Reference exceeds model context limit")
     num_pages = (largest_target + PAGE_SIZE - 1) // PAGE_SIZE
     pool = executor = None
-    if args.mode == "candidate":
+    if uses_candidate:
         pool = PagedKVPool(num_pages=num_pages, device="cuda:0")
         attention = PagedAttention(pool)
         executor = PackedQwen3Model(model, pool, attention)
     device = torch.device("cuda:0")
     report = {
-        "schema_version": 2, "mode": args.mode,
+        "schema_version": 3 if fused else 2, "mode": args.mode,
         "model_id": MODEL_ID, "revision": REVISION,
-        "execution": ("PackedQwen3Model, BF16, paged FlashInfer, one request at a time" if executor else
+        "execution": ("HF cached SDPA/FLASH_ATTENTION, then PackedQwen3Model/FlashInfer fa2, BF16" if fused else
+                      "PackedQwen3Model, BF16, paged FlashInfer, one request at a time" if executor else
                       f"Hugging Face eager attention, BF16, {args.mode}, unpadded"),
         "comparison": "teacher-forced saved cached HF prefixes; not free-running generation",
         "purpose": {"candidate": "candidate validation under provisional distribution gates",
                     "hf-cached": "HF cached repeatability control",
-                    "hf-full-prefix": "HF full-prefix versus cached numerical sensitivity; not candidate validation"}[args.mode],
+                    "hf-full-prefix": "HF full-prefix versus cached numerical sensitivity; not candidate validation",
+                    "medium-fused": "full medium replay with direct fused-versus-fused comparison; no identical-kernel claim"}[args.mode],
         "reference_dir": str(args.reference_dir),
         "software": software, "hardware": hardware, "nvidia_driver": driver,
         "reference_driver_comparison": "unavailable: original reference did not record driver",
@@ -344,16 +392,30 @@ def main() -> None:
         "criteria": comparison_criteria(),
         "cases": [],
     }
-    for fixture, saved in zip(fixtures, reference["cases"]):
+    if fused:
+        report["hf_control_backend"] = {"transformers": "sdpa", "pytorch": "FLASH_ATTENTION",
+                                         "fallback_allowed": False}
+        report["primary_comparison"] = "candidate_vs_saved_eager"
+        report["pairwise_reference_rule"] = "Each pair uses its own reference for top-20 selection, KL direction, and greedy margin"
+        report["memory_scope"] = "Combined HF control plus candidate per-case PyTorch peaks, including shared weights, fixed pool/workspaces; not a performance comparison"
+    for fixture, saved in pairs:
         name = fixture["name"]
+        hf_result = hf_logits = None
         try:
             torch.cuda.synchronize(device)
             torch.cuda.reset_peak_memory_stats(device)
+            if fused:
+                hf_result, hf_logits = compare_hf_fused_case(
+                    model, fixture["input_ids"], saved["generated_ids"], tensors[name])
             if executor:
                 allocator = PageAllocator(num_pages=num_pages, page_size=PAGE_SIZE,
                                           max_context=model.config.max_position_embeddings)
+                extra = {"hf_fused_logits": hf_logits} if fused else {}
                 result = compare_case(executor, allocator, fixture["input_ids"],
-                                      saved["generated_ids"], tensors[name], request_id=name)
+                                      saved["generated_ids"], tensors[name], request_id=name, **extra)
+                if fused:
+                    result["hf_fused_vs_saved_eager"] = hf_result
+                    hf_logits = None
             else:
                 result = compare_hf_case(model, fixture["input_ids"], saved["generated_ids"],
                                          tensors[name], cached=args.mode == "hf-cached")
@@ -365,14 +427,27 @@ def main() -> None:
             report["cases"].append({"name": name, "passed": False,
                                     "error": f"{type(exc).__name__}: {exc}",
                                     "requires_worker_restart": executor.requires_worker_restart if executor else None})
+            if hf_result is not None:
+                report["cases"][-1]["hf_fused_vs_saved_eager"] = hf_result
             break  # No further GPU work after an execution/contract failure.
         report["cases"].append(result)
         warnings = sum(bool(row["warnings"]) for row in result["steps"])
         status = ("PASS WITH WARNINGS" if warnings else "PASS") if result["passed"] else "FAIL"
-        print(f"{name}: {status} ({len(result['steps'])} steps; {warnings} near-tie warnings)")
+        label = f"{name} candidate_vs_saved_eager" if fused else name
+        print(f"{label}: {status} ({len(result['steps'])} steps; {warnings} near-tie warnings)")
     report["summary"] = summarize_cases(report["cases"])
-    report["passed"] = (len(report["cases"]) == len(fixtures)
+    report["passed"] = (len(report["cases"]) == len(pairs)
                         and all(case["passed"] for case in report["cases"]))
+    if fused:
+        report["comparison_summaries"] = {"candidate_vs_saved_eager": report["summary"]}
+        report["comparison_passed"] = {"candidate_vs_saved_eager": report["passed"]}
+        for key in ("hf_fused_vs_saved_eager", "candidate_vs_hf_fused"):
+            cases = [case[key] for case in report["cases"] if key in case]
+            report["comparison_summaries"][key] = summarize_cases(cases)
+            report["comparison_passed"][key] = len(cases) == len(pairs) and all(c["passed"] for c in cases)
+            print(f"{key}: {'PASS' if report['comparison_passed'][key] else 'FAIL or incomplete'}")
+        report["passed"] = all(report["comparison_passed"].values())
+        report["overall_pass_rule"] = "All three comparisons pass provisional gates; inspect each comparison separately"
     with args.output_json.open("x") as output:
         json.dump(report, output, indent=2, allow_nan=False)
         output.write("\n")
