@@ -1,6 +1,7 @@
 """Candidate replay and reporting contracts without weights, FlashInfer, or CUDA."""
 
 import json
+import math
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,7 +15,9 @@ from safetensors.torch import save_file
 import inference_engine.qwen3_candidate as candidate
 from inference_engine.packed_qwen3 import PackedForwardOutput
 from inference_engine.page_allocator import PageAllocator
-from inference_engine.qwen3_candidate import compare_case, driver_metadata, load_reference, main
+from inference_engine.qwen3_candidate import (
+    compare_case, compare_hf_case, compare_logits, driver_metadata, load_reference, main,
+)
 from inference_engine.qwen3_reference import MODEL_ID, REVISION, MAX_NEW_TOKENS, EOS_TOKEN_ID
 
 
@@ -36,6 +39,97 @@ class FakeExecutor:
             raise RuntimeError("injected execution failure")
         return PackedForwardOutput(self.rows[step:step + 1].bfloat16(),
                                    plan.output_request_ids, plan.logit_row_indices.clone())
+
+
+class LogitMetricTests(unittest.TestCase):
+    def test_identical_and_constant_shift_pass_despite_legacy_violations(self):
+        reference = torch.arange(32).float() / 4
+        for offset in (0, 16):
+            result = compare_logits(reference + offset, reference)
+            self.assertTrue(result["passed"])
+            self.assertLess(result["js_divergence"], 1e-7)
+            self.assertLess(result["top20_log_softmax_max_abs_diff"], 1e-6)
+            self.assertEqual(result["centered_logit_p99_abs_diff"], 0)
+            self.assertEqual(result["logit_violations"], 32 if offset else 0)
+
+    def test_kl_js_match_independent_scalar_formula_and_js_is_symmetric(self):
+        ref, cand = torch.tensor([2., 1., -3.]), torch.tensor([1., 2., -4.])
+        def probabilities(values):
+            exp = [math.exp(x) for x in values]
+            return [x / sum(exp) for x in exp]
+        p, q = probabilities(ref.tolist()), probabilities(cand.tolist())
+        m = [(a + b) / 2 for a, b in zip(p, q)]
+        kl = sum(a * math.log(a / b) for a, b in zip(p, q))
+        js = sum((a * math.log(a / c) + b * math.log(b / c)) / 2 for a, b, c in zip(p, q, m))
+        result = compare_logits(cand, ref)
+        reverse = compare_logits(ref, cand)
+        self.assertAlmostEqual(result["kl_reference_to_candidate"], kl, places=6)
+        self.assertAlmostEqual(result["js_divergence"], js, places=6)
+        self.assertAlmostEqual(result["js_divergence"], reverse["js_divergence"], places=6)
+
+    def test_top20_uses_full_normalizer_and_reference_selection(self):
+        ref = torch.arange(24).float() / 10
+        cand = ref.clone()
+        cand[0] = 12  # Outside reference top-20; changes their probabilities via normalization.
+        result = compare_logits(cand, ref)
+        indices = ref.topk(20).indices
+        expected = ((cand - cand.logsumexp(0))[indices]
+                    - (ref - ref.logsumexp(0))[indices]).abs().max()
+        self.assertEqual(result["top20_count"], 20)
+        self.assertAlmostEqual(result["top20_log_softmax_max_abs_diff"], float(expected), places=5)
+        self.assertFalse(result["gate_passed"]["top20_log_softmax"])
+        self.assertFalse(result["gate_passed"]["js_divergence"])
+
+    def test_centered_p99_catches_broad_tail_drift_but_ignores_one_outlier(self):
+        ref = torch.full((1000,), -100.)
+        ref[:20] = torch.arange(20).float()
+        isolated = ref.clone()
+        isolated[-1] -= 1
+        result = compare_logits(isolated, ref)
+        self.assertTrue(result["passed"])
+        self.assertGreater(result["centered_logit_max_abs_diff"], 0.9)
+        broad = ref.clone()
+        broad[20:510] += 0.5
+        broad[510:] -= 0.5
+        result = compare_logits(broad, ref)
+        self.assertEqual(result["failed_gates"], ["centered_logit_p99"])
+
+    def test_near_tie_is_warning_only_for_greedy_gate(self):
+        ref = torch.tensor([0.01, 0., -20.])
+        result = compare_logits(torch.tensor([0., 0.01, -20.]), ref)
+        self.assertTrue(result["passed"])
+        self.assertFalse(result["greedy_match"])
+        self.assertEqual(result["warnings"], ["near_tie_greedy_mismatch"])
+        # A near tie does not waive a large change to the probability distribution.
+        result = compare_logits(torch.tensor([0., 5., -20.]), ref)
+        self.assertTrue(result["gate_passed"]["greedy_margin"])
+        self.assertFalse(result["passed"])
+        for margin, allowed in ((0.25, True), (0.5, False)):
+            result = compare_logits(torch.tensor([0., margin]), torch.tensor([margin, 0.]))
+            self.assertEqual(result["gate_passed"]["greedy_margin"], allowed)
+
+    def test_underflowed_probability_tails_stay_finite_and_invalid_inputs_fail(self):
+        result = compare_logits(torch.tensor([0., -2000.]), torch.tensor([0., -1000.]))
+        self.assertEqual(result["kl_reference_to_candidate"], 0)
+        self.assertEqual(result["js_divergence"], 0)
+        json.dumps(result, allow_nan=False)
+        for bad in (torch.tensor([float("nan"), 0.]), torch.tensor([float("inf"), 0.]),
+                    torch.ones(3), torch.ones(1, 2)):
+            with self.assertRaises(ValueError):
+                compare_logits(bad, torch.zeros(2))
+
+    def test_summary_separates_warning_from_failures_and_reports_observed_maxima(self):
+        warning = compare_logits(torch.tensor([0., 0.01]), torch.tensor([0.01, 0.]))
+        failure = compare_logits(torch.tensor([0., 4.]), torch.tensor([4., 0.]))
+        summary = candidate.summarize_cases([{"steps": [warning, failure]}, {"error": "injected"}])
+        self.assertEqual(summary["measured_steps"], 2)
+        self.assertEqual(summary["near_tie_greedy_warnings"], 1)
+        self.assertEqual(summary["failed_steps"], 1)
+        self.assertEqual(summary["non_near_tie_steps"], 1)
+        self.assertEqual(summary["non_near_tie_greedy_matches"], 0)
+        self.assertEqual(summary["gate_failure_counts"]["greedy_margin"], 1)
+        self.assertEqual(summary["observed_maxima"]["js_divergence"], failure["js_divergence"])
+        self.assertIsNone(candidate.summarize_cases([])["observed_maxima"]["js_divergence"])
 
 
 class Qwen3CandidateTests(unittest.TestCase):
@@ -69,6 +163,38 @@ class Qwen3CandidateTests(unittest.TestCase):
         self.assertEqual(result["steps"][1]["candidate_greedy_id"], 2)
         self.assertGreater(result["steps"][1]["logit_violations"], 0)
         self.assertTrue(result["steps"][2]["passed"])
+
+    def test_hf_modes_teacher_force_and_check_cached_length(self):
+        for cached in (False, True):
+            calls = []
+            cache = SimpleNamespace(length=0)
+            cache.get_seq_length = lambda: cache.length
+            rows = self.reference.clone()
+            rows[0, 0] = 8  # A mismatch must not change subsequent inputs.
+            def forward(**kwargs):
+                step = len(calls)
+                calls.append(kwargs)
+                self.assertEqual(kwargs["use_cache"], cached)
+                self.assertEqual(kwargs["logits_to_keep"], 1)
+                if cached:
+                    self.assertIs(kwargs["past_key_values"], None if step == 0 else cache)
+                    cache.length += kwargs["input_ids"].numel()
+                else:
+                    self.assertNotIn("past_key_values", kwargs)
+                return SimpleNamespace(logits=rows[step].bfloat16()[None, None], past_key_values=cache)
+            model = Mock(device=torch.device("cpu"), side_effect=forward)
+            result = compare_hf_case(model, [7, 8, 9], [1, 2, 3], self.reference, cached=cached)
+            self.assertFalse(result["passed"])
+            self.assertEqual([c["input_ids"].tolist()[0] for c in calls],
+                             [[7, 8, 9], [1], [2]] if cached else
+                             [[7, 8, 9], [7, 8, 9, 1], [7, 8, 9, 1, 2]])
+            self.assertEqual([r["cached_positions_after_forward"] for r in result["steps"]],
+                             [3, 4, 5] if cached else [None, None, None])
+        model = Mock(device=torch.device("cpu"), return_value=SimpleNamespace(
+            logits=self.reference[:1, None].bfloat16(),
+            past_key_values=SimpleNamespace(get_seq_length=lambda: 0)))
+        with self.assertRaisesRegex(RuntimeError, "cache did not advance"):
+            compare_hf_case(model, [7, 8, 9], [1, 2, 3], self.reference, cached=True)
 
     def test_completed_execution_failure_aborts_growth_and_releases_history(self):
         self.executor.fail_at = 2  # Cross a page boundary after two committed steps.
@@ -180,7 +306,8 @@ class Qwen3CandidateTests(unittest.TestCase):
         cuda.max_memory_allocated.return_value = 456
         cuda.max_memory_reserved.return_value = 789
         with TemporaryDirectory() as tmp:
-            for index, outcome in enumerate(({"passed": False, "steps": [{"passed": False}]},
+            failed_row = compare_logits(torch.tensor([8., 0., 1., 2.]), self.reference[0])
+            for index, outcome in enumerate(({"passed": False, "steps": [failed_row]},
                                              RuntimeError("kernel failure"))):
                 path = Path(tmp) / f"report{index}.json"
                 with self.subTest(outcome=outcome), ExitStack() as stack:
@@ -201,6 +328,29 @@ class Qwen3CandidateTests(unittest.TestCase):
                     self.assertIn("kernel failure", report["cases"][0]["error"])
                 else:
                     self.assertEqual(report["cases"][0]["peak_cuda_allocated_bytes"], 456)
+                    self.assertEqual(report["summary"]["measured_steps"], 1)
+                    self.assertEqual(report["summary"]["greedy_matches"], 0)
+
+            # HF calibration uses the same reporter without installing/allocating FlashInfer.
+            path = Path(tmp) / "hf.json"
+            with ExitStack() as stack:
+                stack.enter_context(patch.multiple(candidate, **replacements))
+                stack.enter_context(patch.object(candidate.torch, "cuda", cuda))
+                stack.enter_context(patch.object(candidate.AutoModelForCausalLM, "from_pretrained", return_value=model))
+                hf_compare = stack.enter_context(patch.object(candidate, "compare_hf_case", return_value={
+                    "passed": True, "steps": [compare_logits(self.reference[0], self.reference[0])]}))
+                stack.enter_context(patch("sys.argv", ["checker", "--mode", "hf-full-prefix", "--output-json", str(path)]))
+                stack.enter_context(patch("builtins.print"))
+                for name in ("version", "PagedKVPool", "PagedAttention", "PackedQwen3Model"):
+                    replacements[name].reset_mock()
+                main()
+                for name in ("version", "PagedKVPool", "PagedAttention", "PackedQwen3Model"):
+                    replacements[name].assert_not_called()
+                self.assertFalse(hf_compare.call_args.kwargs["cached"])
+            report = json.loads(path.read_text())
+            self.assertTrue(report["passed"])
+            self.assertIsNone(report["kv_pool"])
+            self.assertEqual(report["criteria"]["version"], "distribution-v1")
 
 
 if __name__ == "__main__":

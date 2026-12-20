@@ -106,19 +106,35 @@ For a candidate model path, compare the final-position vocabulary logits at
 every generated step **on the same reference token prefix**, after converting
 both vectors to FP32. This teacher-forced comparison remains meaningful if
 free-running greedy outputs diverge; record that token divergence separately.
-Record
-`max_i |candidate_i - reference_i|`, and require for every vocabulary entry
-`|candidate_i - reference_i| <= 0.125 + 0.02 |reference_i|`. This is a
-precommitted engineering threshold, not a claim that all BF16 kernels must
-meet it: BF16's unit roundoff is about 0.0039, while multiple reductions and
-different attention algorithms can compound error. Also record the reference
-top-two logit margin. Require exact greedy token IDs for all steps in the
-fixed suite; a near tie explains a mismatch but does not turn it into a pass.
-Cached Hugging Face execution is the pinned reference for a future candidate
-engine path. Cached-versus-full-prefix Hugging Face execution is a separate
-numerical-sensitivity diagnostic: it uses the same bound and reports failures,
-but a failure does not imply a candidate-engine bug. Do not relabel that
-diagnostic as a pass or silently relax its precommitted threshold.
+**Explicit policy revision agreed on 2026-12-20:** the original per-entry
+bound `|candidate-reference| <= 0.125 + 0.02 |reference|` rejected 37/40 steps
+in the HF full-prefix versus cached control, and 40/40 in the initial packed
+candidate run despite 40/40 matching greedy choices. Preserve those reports
+and the old bound as diagnostics; they do not establish distributional error.
+The new `distribution-v1` policy uses these provisional user-proposed gates:
+
+| Metric | Gate |
+| --- | --- |
+| Jensen–Shannon divergence of full-vocabulary softmax distributions | < 1e-4 nats |
+| Maximum absolute log-softmax difference at top-20 reference tokens | <= 0.15 |
+| p99 absolute difference after subtracting each vector's own vocabulary mean | <= 0.25 |
+| Greedy ID mismatch | Hard failure if reference top-two margin > 0.25; otherwise explicit warning |
+
+All numerical gates still apply to near ties. Probabilities use temperature 1
+and natural logarithms; p99 uses linear interpolation. KL(reference || candidate),
+raw/centered maximum logit differences, and old per-entry violations are reported
+without gating. Metrics are calculated per step in FP32 before vectors are
+discarded. The JSON records thresholds, failed gates, warnings, and aggregate
+observed maxima. No run automatically adjusts a threshold to its observed errors.
+
+Cached HF remains the reference. Use `qwen3_candidate --mode hf-cached` for
+repeatability, `--mode hf-full-prefix` for shape-dependent numerical sensitivity,
+then `--mode candidate` on the same fixtures/environment. The HF modes use the
+same metric implementation; their maxima are calibration evidence, not a universal
+BF16 error budget or a candidate correctness certificate. Review calibration
+before accepting the proposed gates. Layer diagnostics are deferred unless JS or
+top-20 log-probability discrepancies warrant localization; centered-p99 or greedy
+failures remain visible and unresolved, rather than silently waived.
 
 The fixed input suite is
 [tests/fixtures/qwen3_reference_inputs.json](../tests/fixtures/qwen3_reference_inputs.json):
@@ -321,8 +337,14 @@ Candidate executor checklist (the boundary into milestone 3's paged runtime):
    failed-worker retention, invalid outputs/artifacts, driver capture, and report
    failure behavior. Seven focused suites passed 51 tests with 3 CUDA skips.
    The actual saved artifact passed CPU preflight (8/16/16 rows, vocabulary
-   151936). No Qwen3-8B candidate GPU result or performance claim exists yet.
-   Execute on the pinned GPU stack without silently changing numerical criteria.
+   151936). **First GPU result preserved:**
+   `benchmarks/qwen3_candidate_h100_run1.json` records 40/40 exact greedy matches,
+   0/40 passes under the original raw-logit gate, and no reported execution
+   errors. This is correctness evidence on independent requests, not performance
+   or mixed-batch validation. The 2026-12-20 checker revision implements the
+   distribution metrics and HF comparison modes described above; new GPU runs
+   and calibration are pending. Local metric/replay/report tests pass; no new
+   numerical outcome is inferred from the old aggregate-only report.
 4. Connect heterogeneous execution to scheduler lifecycle, cancellation,
    admission, and recompute preemption under milestone 3. Validate isolation
    and page reuse under churn before mixed-arrival GPU measurement. Prefix
@@ -345,12 +367,13 @@ not a menu from which to choose one.
 1. **Reproducible correctness contract.** Before implementing an optimized
    model path, pin the reference model/tokenizer revision, backend, precision,
    seeds, prompt-length cases, and generation length `N`. Specify exact
-   structural invariants, greedy-token agreement criteria, and the formula and
-   value of the BF16/FP16 logit tolerance `epsilon` before inspecting optimized
-   results. Compare logits with absolute and relative error and record the
-   top-two logit margin; near ties can change argmax under small rounding
-   differences. Run cache/no-cache comparison as a numerical-sensitivity
-   diagnostic, preserving any BF16 greedy-ID or logit-bound failures.
+   structural invariants, margin-aware greedy criteria, and distribution/logit
+   metrics with provisional bounds before new comparisons. Calibrate against
+   independent HF controls, not solely against a failing candidate. Record raw
+   absolute/relative errors and top-two margin alongside the acceptance gates.
+   Any policy revision must be explicit and versioned; preserve historical
+   reports under their original criteria. Run cache/no-cache comparison as a
+   numerical-sensitivity diagnostic, preserving disagreements and warnings.
    Differences between independent BF16 backends must be reported, not silently
    waived. Quantized
    outputs are assessed separately and are not expected to match BF16 tokens.
@@ -465,7 +488,7 @@ still outside scope.
 | Decision | Deadline and selection rule |
 | --- | --- |
 | Modern model and GPU | Qwen3-8B and its revision are pinned above. Before milestone 2 code, choose a GPU with enough headroom for weights, KV, and workspaces. Use the same GPU for direct baseline comparisons; other GPUs are separate scaling studies. |
-| Numerical contract | Before optimized model code: select prompt suite, `N`, reference backend, error formula, and `epsilon` from a stated numerical rationale. Do not tune the tolerance after seeing a failing implementation. |
+| Numerical contract | Pin prompt suite, `N`, reference backend, metrics, and provisional thresholds. Use independent HF controls for calibration; do not tune solely to pass a failing candidate. Version explicit policy revisions and preserve historical reports. |
 | Block size and preemption | Before each milestone 3 substep: predict logical KV bytes, block slack, recompute cost, and failure modes. Analyze host-swap bandwidth/copy costs without treating a swap implementation as required. Compare predicted and actual costs. |
 | Serving trace and SLOs | Before milestone 4 runs: freeze independent arrivals plus multi-turn histories, dependencies, session starts, tool delays, cache policies, and failure handling; pin length distributions, numeric TTFT/ITL thresholds, denominator rules, and request count sufficient to characterize tails. Publish inputs and actual arrivals with results. |
 | Quantization method and quality suite | Before milestone 5 runs: choose a format supported by the selected GPU/backend and pin the calibration and evaluation setup. At least one quantized path is required; additional formats need a specific question. |
@@ -487,9 +510,12 @@ evidence, the next bounded step, and the remaining checklist items.
 
 **Publication checkpoint (2026-12-18):** the review fixes, candidate checker,
 tests, and documentation are included together after checking remote changes.
-**Next bounded step:** prepare the pinned H100 validation session.
-The partial-plan fix, planning-transfer cleanup, and candidate checker are locally
-tested; model-forward assembly is implemented. On the next authorized GPU session,
-rerun the CUDA append/attention tests before executing the full-model checker.
-Qwen3-8B/FlashInfer end-to-end correctness and performance remain unvalidated.
+**Current step (2026-12-20):** distribution-aware acceptance/reporting is
+implemented and locally tested. The initial H100 report was fetched and
+fast-forwarded before edits. This workspace has no CUDA; no new full-model run
+has been performed. **Next bounded step:** run HF controls and candidate
+comparisons on the pinned H100 stack, inspect the distribution metrics, and
+review calibration before choosing any further diagnosis. Keep existing reports.
+M2 acceptance and independent assessment remain open; serving performance is
+still unmeasured. GPU provisioning is a separate explicit action.
 The multi-turn trace is future milestone 4 work and does not change this order.

@@ -1,8 +1,9 @@
-"""Validate packed Qwen3/FlashInfer against saved cached HF prefixes, not latency."""
+"""Measure packed/HF numerical agreement on saved cached HF prefixes, not latency."""
 
 import argparse
 from importlib.metadata import version
 import json
+import math
 from pathlib import Path
 import platform
 import subprocess
@@ -27,6 +28,115 @@ from inference_engine.qwen3_reference import (
 
 VOCAB_SIZE = 151936
 PAGE_SIZE = 16
+JS_LIMIT = 1e-4
+TOP20_LOGPROB_LIMIT = 0.15
+CENTERED_P99_LIMIT = 0.25
+GREEDY_MARGIN = 0.25
+
+
+def comparison_criteria() -> dict:
+    """Explicit, provisional policy; calibration never silently changes thresholds."""
+    return {
+        "version": "distribution-v1",
+        "status": "provisional user-proposed gates; HF calibration pending",
+        "dtype": "FP32 logits and metric arithmetic, CPU",
+        "probability_convention": "full-vocabulary softmax at temperature 1; natural logs (nats)",
+        "js_divergence": {"operator": "<", "threshold": JS_LIMIT},
+        "top20_log_softmax_max_abs_diff": {"operator": "<=", "threshold": TOP20_LOGPROB_LIMIT,
+                                           "selection": "top min(20, vocab_size) reference logits"},
+        "centered_logit_p99_abs_diff": {"operator": "<=", "threshold": CENTERED_P99_LIMIT,
+                                        "quantile": "linear interpolation; each vector centered by its own mean"},
+        "greedy_ids": {"hard_failure_when_mismatch_and_reference_margin_gt": GREEDY_MARGIN,
+                       "near_tie_mismatch": "warning only for greedy gate; all numerical gates still apply"},
+        "diagnostic_only": ["kl_reference_to_candidate", "max_abs_logit_error",
+                            "max_error_over_allowed", "logit_violations", "centered_logit_max_abs_diff"],
+        "legacy_raw_logit_bound": "abs(candidate-reference) <= 0.125 + 0.02*abs(reference)",
+    }
+
+
+@torch.inference_mode()
+def compare_logits(candidate: torch.Tensor, reference: torch.Tensor) -> dict:
+    """Reduce two vectors to JSON scalars before discarding them.
+
+    JS uses logaddexp for the mixture, avoiding log(0) in underflowed tails.
+    Top-20 log probabilities use the full-vocabulary normalizer, not a softmax
+    over just 20 tokens. Tiny negative KL/JS reduction roundoff is clamped to 0.
+    """
+    candidate, reference = candidate.float().cpu(), reference.float().cpu()
+    if (reference.ndim != 1 or candidate.shape != reference.shape or reference.numel() < 2
+            or not bool(torch.isfinite(reference).all())
+            or not bool(torch.isfinite(candidate).all())):
+        raise ValueError("Expected matching finite logit vectors with at least two entries")
+    ref_logp, cand_logp = reference.log_softmax(0), candidate.log_softmax(0)
+    ref_p, cand_p = ref_logp.exp(), cand_logp.exp()
+    mixture_logp = torch.logaddexp(ref_logp, cand_logp) - math.log(2)
+    kl = (ref_p * (ref_logp - cand_logp)).sum().clamp_min(0)
+    js = (0.5 * ((ref_p * (ref_logp - mixture_logp)).sum()
+                 + (cand_p * (cand_logp - mixture_logp)).sum())).clamp_min(0)
+    top = reference.topk(min(20, reference.numel()))
+    top_diff = (cand_logp[top.indices] - ref_logp[top.indices]).abs().max()
+    centered_diff = ((candidate - candidate.mean()) - (reference - reference.mean())).abs()
+    p99 = torch.quantile(centered_diff, 0.99, interpolation="linear")
+    difference = (candidate - reference).abs()
+    allowed = ABS_TOLERANCE + REL_TOLERANCE * reference.abs()
+    margin = float(top.values[0] - top.values[1])
+    ref_id, cand_id = int(reference.argmax()), int(candidate.argmax())
+    match = ref_id == cand_id
+    near_tie = margin <= GREEDY_MARGIN
+    gates = {
+        "js_divergence": float(js) < JS_LIMIT,
+        "top20_log_softmax": float(top_diff) <= TOP20_LOGPROB_LIMIT,
+        "centered_logit_p99": float(p99) <= CENTERED_P99_LIMIT,
+        "greedy_margin": match or near_tie,
+    }
+    metrics = {
+        "reference_greedy_id": ref_id, "candidate_greedy_id": cand_id,
+        "reference_top_two_margin": margin, "greedy_match": match,
+        "reference_near_tie": near_tie,
+        "warnings": ["near_tie_greedy_mismatch"] if not match and near_tie else [],
+        "kl_reference_to_candidate": float(kl), "js_divergence": float(js),
+        "top20_count": top.indices.numel(),
+        "top20_log_softmax_max_abs_diff": float(top_diff),
+        "centered_logit_p99_abs_diff": float(p99),
+        "centered_logit_max_abs_diff": float(centered_diff.max()),
+        "max_abs_logit_error": float(difference.max()),
+        "max_error_over_allowed": float((difference / allowed).max()),
+        "logit_violations": int((difference > allowed).sum()),
+        "gate_passed": gates,
+        "failed_gates": [name for name, passed in gates.items() if not passed],
+        "passed": all(gates.values()),
+    }
+    if any(isinstance(value, float) and not math.isfinite(value) for value in metrics.values()):
+        raise ValueError("Nonfinite comparison metric")
+    return metrics
+
+
+def summarize_cases(cases: list[dict]) -> dict:
+    """Expose observed calibration maxima without promoting them to thresholds."""
+    rows = [row for case in cases for row in case.get("steps", [])]
+    return {
+        "measured_steps": len(rows),
+        "greedy_matches": sum(row["greedy_match"] for row in rows),
+        "non_near_tie_steps": sum(not row["reference_near_tie"] for row in rows),
+        "non_near_tie_greedy_matches": sum(row["greedy_match"] and not row["reference_near_tie"]
+                                           for row in rows),
+        "near_tie_greedy_warnings": sum(bool(row["warnings"]) for row in rows),
+        "failed_steps": sum(not row["passed"] for row in rows),
+        "gate_failure_counts": {gate: sum(not row["gate_passed"][gate] for row in rows)
+                                for gate in ("js_divergence", "top20_log_softmax",
+                                             "centered_logit_p99", "greedy_margin")},
+        "observed_maxima": {key: max((row[key] for row in rows), default=None) for key in (
+            "kl_reference_to_candidate", "js_divergence", "top20_log_softmax_max_abs_diff",
+            "centered_logit_p99_abs_diff", "centered_logit_max_abs_diff", "max_abs_logit_error")},
+    }
+
+
+def validate_replay(prompt_ids, generated_ids, reference_logits):
+    if (not prompt_ids or not generated_ids or reference_logits.ndim != 2
+            or reference_logits.shape[0] != len(generated_ids)
+            or not bool(torch.isfinite(reference_logits).all())
+            or reference_logits.argmax(dim=-1).tolist() != generated_ids):
+        raise ValueError("Invalid reference logits or token sequence")
 
 
 def load_reference(directory: Path, fixtures: list[dict], *, vocab_size=VOCAB_SIZE):
@@ -91,11 +201,7 @@ def compare_case(executor, allocator: PageAllocator, prompt_ids: list[int],
     Execution failures abort only when completion is known; a failed worker
     retains its reservation and must not reuse pages.
     """
-    if (not prompt_ids or not generated_ids or reference_logits.ndim != 2
-            or reference_logits.shape[0] != len(generated_ids)
-            or not bool(torch.isfinite(reference_logits).all())
-            or reference_logits.argmax(dim=-1).tolist() != generated_ids):
-        raise ValueError("Invalid reference logits or token sequence")
+    validate_replay(prompt_ids, generated_ids, reference_logits)
     steps = []
     reservation = None
     try:
@@ -120,12 +226,7 @@ def compare_case(executor, allocator: PageAllocator, prompt_ids: list[int],
             candidate = output.logits[0].float().cpu()
             if not bool(torch.isfinite(candidate).all()):
                 raise RuntimeError("Candidate logits contain NaN or infinity")
-            reference = reference_logits[step].float().cpu()
-            difference = (candidate - reference).abs()
-            allowed = ABS_TOLERANCE + REL_TOLERANCE * reference.abs()
-            greedy = int(candidate.argmax())
-            violations = int((difference > allowed).sum())
-            top_two = reference.topk(2).values
+            metrics = compare_logits(candidate, reference_logits[step])
             allocator.commit(reservation)
             reservation = None
             steps.append({
@@ -133,13 +234,9 @@ def compare_case(executor, allocator: PageAllocator, prompt_ids: list[int],
                 "forwarded_tokens": len(tokens),
                 "cached_positions_after_forward": allocator.allocation(request_id).committed_len,
                 "allocated_pages": len(append.page_ids),
-                "reference_greedy_id": expected_id, "candidate_greedy_id": greedy,
-                "reference_top_two_margin": float(top_two[0] - top_two[1]),
-                "max_abs_logit_error": float(difference.max()),
-                "max_error_over_allowed": float((difference / allowed).max()),
-                "logit_violations": violations,
-                "passed": greedy == expected_id and violations == 0,
+                **metrics,
             })
+            del output, candidate
     finally:
         if not executor.requires_worker_restart:
             if reservation is not None:
@@ -149,11 +246,46 @@ def compare_case(executor, allocator: PageAllocator, prompt_ids: list[int],
     return {"passed": all(row["passed"] for row in steps), "steps": steps}
 
 
+@torch.inference_mode()
+def compare_hf_case(model, prompt_ids, generated_ids, reference_logits, *, cached: bool) -> dict:
+    """Measure HF repeatability or full-prefix sensitivity with the identical metrics.
+
+    Both modes teacher-force saved tokens, even after a near-tie disagreement.
+    A cached rerun measures repeatability; full-prefix versus cached measures
+    shape-dependent sensitivity, not a universal error budget for other kernels.
+    """
+    validate_replay(prompt_ids, generated_ids, reference_logits)
+    steps, cache = [], None
+    for step in range(len(generated_ids)):
+        tokens = (prompt_ids if step == 0 else [generated_ids[step - 1]]) if cached else (
+            prompt_ids + generated_ids[:step])
+        kwargs = {"past_key_values": cache} if cached else {}
+        outputs = model(input_ids=torch.tensor([tokens], dtype=torch.int64, device=model.device),
+                        use_cache=cached, logits_to_keep=1, return_dict=True, **kwargs)
+        if (outputs.logits.shape != (1, 1, reference_logits.shape[1])
+                or outputs.logits.dtype != torch.bfloat16):
+            raise RuntimeError("HF output shape or dtype differs")
+        if cached:
+            cache = outputs.past_key_values
+            if cache is None or cache.get_seq_length() != len(prompt_ids) + step:
+                raise RuntimeError("HF cache did not advance by the forwarded tokens")
+        metrics = compare_logits(outputs.logits[0, -1], reference_logits[step])
+        steps.append({"step": step + 1,
+                      "phase": ("prefill" if step == 0 else "decode") if cached else "full_prefix",
+                      "forwarded_tokens": len(tokens),
+                      "cached_positions_after_forward": cache.get_seq_length() if cached else None,
+                      **metrics})
+        del outputs
+    return {"passed": all(row["passed"] for row in steps), "steps": steps}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference-dir", type=Path, default=DEFAULT_REFERENCE_DIR)
     parser.add_argument("--fixtures", type=Path, default=FIXTURES)
     parser.add_argument("--output-json", required=True, type=Path)
+    parser.add_argument("--mode", choices=("candidate", "hf-cached", "hf-full-prefix"), default="candidate",
+                        help="Candidate validation, HF repeatability, or HF shape-sensitivity calibration")
     args = parser.parse_args()
     if args.output_json.exists() or not args.output_json.parent.is_dir():
         parser.error("--output-json must be a new file in an existing directory")
@@ -168,8 +300,8 @@ def main() -> None:
                 "compute_capability": [gpu.major, gpu.minor]}
     if software != reference["software"] or hardware != reference["hardware"]:
         parser.error("Software or GPU differs from the saved reference run")
-    installed = version("flashinfer-python")
-    if installed != FLASHINFER_VERSION:
+    installed = version("flashinfer-python") if args.mode == "candidate" else None
+    if args.mode == "candidate" and installed != FLASHINFER_VERSION:
         parser.error(f"Expected flashinfer-python {FLASHINFER_VERSION}, found {installed}")
     driver = driver_metadata()
     if driver["version"] is None:
@@ -186,49 +318,65 @@ def main() -> None:
     if largest_target > model.config.max_position_embeddings:
         raise ValueError("Reference exceeds model context limit")
     num_pages = (largest_target + PAGE_SIZE - 1) // PAGE_SIZE
-    pool = PagedKVPool(num_pages=num_pages, device="cuda:0")
-    attention = PagedAttention(pool)
-    executor = PackedQwen3Model(model, pool, attention)
+    pool = executor = None
+    if args.mode == "candidate":
+        pool = PagedKVPool(num_pages=num_pages, device="cuda:0")
+        attention = PagedAttention(pool)
+        executor = PackedQwen3Model(model, pool, attention)
+    device = torch.device("cuda:0")
     report = {
+        "schema_version": 2, "mode": args.mode,
         "model_id": MODEL_ID, "revision": REVISION,
-        "execution": "PackedQwen3Model, BF16, paged FlashInfer, one request at a time",
+        "execution": ("PackedQwen3Model, BF16, paged FlashInfer, one request at a time" if executor else
+                      f"Hugging Face eager attention, BF16, {args.mode}, unpadded"),
         "comparison": "teacher-forced saved cached HF prefixes; not free-running generation",
+        "purpose": {"candidate": "candidate validation under provisional distribution gates",
+                    "hf-cached": "HF cached repeatability control",
+                    "hf-full-prefix": "HF full-prefix versus cached numerical sensitivity; not candidate validation"}[args.mode],
         "reference_dir": str(args.reference_dir),
         "software": software, "hardware": hardware, "nvidia_driver": driver,
         "reference_driver_comparison": "unavailable: original reference did not record driver",
-        "flashinfer_version": installed, "attention_backend": BACKEND,
+        "flashinfer_version": installed, "attention_backend": BACKEND if executor else "eager",
         "parameter_storage_bytes": sum(p.numel() * p.element_size() for p in model.parameters()),
-        "kv_pool": {"num_pages": num_pages, "page_size": PAGE_SIZE, "payload_bytes": pool.payload_bytes},
-        "memory_scope": "Per-case PyTorch peaks include resident weights, fixed KV pool, and workspaces; not whole-device usage",
-        "criteria": {"greedy_ids": "exact match at every step",
-                     "logits": "abs(candidate - reference) <= 0.125 + 0.02 * abs(reference) for every vocabulary entry"},
+        "kv_pool": {"num_pages": num_pages, "page_size": PAGE_SIZE, "payload_bytes": pool.payload_bytes} if pool else None,
+        "memory_scope": ("Per-case PyTorch peaks include resident weights, fixed KV pool, and workspaces; not whole-device usage"
+                         if pool else "Per-case PyTorch peaks include resident HF weights and intermediates/cache; not whole-device usage"),
+        "criteria": comparison_criteria(),
         "cases": [],
     }
     for fixture, saved in zip(fixtures, reference["cases"]):
         name = fixture["name"]
-        allocator = PageAllocator(num_pages=num_pages, page_size=PAGE_SIZE,
-                                  max_context=model.config.max_position_embeddings)
         try:
-            torch.cuda.synchronize(pool.device)
-            torch.cuda.reset_peak_memory_stats(pool.device)
-            result = compare_case(executor, allocator, fixture["input_ids"],
-                                  saved["generated_ids"], tensors[name], request_id=name)
+            torch.cuda.synchronize(device)
+            torch.cuda.reset_peak_memory_stats(device)
+            if executor:
+                allocator = PageAllocator(num_pages=num_pages, page_size=PAGE_SIZE,
+                                          max_context=model.config.max_position_embeddings)
+                result = compare_case(executor, allocator, fixture["input_ids"],
+                                      saved["generated_ids"], tensors[name], request_id=name)
+            else:
+                result = compare_hf_case(model, fixture["input_ids"], saved["generated_ids"],
+                                         tensors[name], cached=args.mode == "hf-cached")
+            torch.cuda.synchronize(device)
             result.update({"name": name,
-                           "peak_cuda_allocated_bytes": torch.cuda.max_memory_allocated(pool.device),
-                           "peak_cuda_reserved_bytes": torch.cuda.max_memory_reserved(pool.device)})
+                           "peak_cuda_allocated_bytes": torch.cuda.max_memory_allocated(device),
+                           "peak_cuda_reserved_bytes": torch.cuda.max_memory_reserved(device)})
         except Exception as exc:
             report["cases"].append({"name": name, "passed": False,
                                     "error": f"{type(exc).__name__}: {exc}",
-                                    "requires_worker_restart": executor.requires_worker_restart})
+                                    "requires_worker_restart": executor.requires_worker_restart if executor else None})
             break  # No further GPU work after an execution/contract failure.
         report["cases"].append(result)
-        print(f"{name}: {'PASS' if result['passed'] else 'FAIL'} ({len(result['steps'])} steps)")
+        warnings = sum(bool(row["warnings"]) for row in result["steps"])
+        status = ("PASS WITH WARNINGS" if warnings else "PASS") if result["passed"] else "FAIL"
+        print(f"{name}: {status} ({len(result['steps'])} steps; {warnings} near-tie warnings)")
+    report["summary"] = summarize_cases(report["cases"])
     report["passed"] = (len(report["cases"]) == len(fixtures)
                         and all(case["passed"] for case in report["cases"]))
     with args.output_json.open("x") as output:
         json.dump(report, output, indent=2, allow_nan=False)
         output.write("\n")
-    print(f"Saved candidate validation: {args.output_json}")
+    print(f"Saved {args.mode} comparison: {args.output_json}")
     if not report["passed"]:
         raise SystemExit(1)
 

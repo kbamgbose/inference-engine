@@ -200,20 +200,32 @@ rejected. This distinction is central to the [PagedAttention paper](https://arxi
 Some invariants are enforced by individual components; others require the
 future coordinator. For example, the planner rejects aliases within its batch,
 but only the allocator can establish ownership against inactive requests.
-For saved-reference acceptance, compare FP32-converted logit vectors using
-`abs(candidate-reference) <= 0.125 + 0.02*abs(reference)` at every entry and
-require exact greedy IDs. A near tie explains a failure; it does not waive it.
-Synthetic CPU/attention-test bounds are separate from that acceptance gate.
+For saved-reference acceptance, the checker computes FP32 metrics per step:
+JS divergence < 1e-4 nats, maximum log-softmax difference on the reference's
+top 20 tokens <= 0.15, and p99 absolute centered-logit difference <= 0.25.
+Each vector is centered by its own vocabulary mean; log-softmax normalization
+uses the entire vocabulary at temperature 1. Greedy mismatches fail when the
+reference top-two margin is > 0.25; tighter ties produce explicit warnings but
+do not waive the numerical gates. These are provisional user-proposed bounds,
+pending HF calibration. KL(reference || candidate), centered maximum error,
+and the original elementwise-bound violations remain diagnostic-only. Reports
+retain the exact policy/version; historical failures are not relabeled.
+Synthetic CPU/attention-test bounds remain separate from model acceptance.
 
 [Candidate checker](../inference_engine/qwen3_candidate.py) supplies a minimal
 validation caller for the packed model: reserve, build a plan, execute, check
 output ownership/logits, commit, and finally release. It replays the three saved
 HF cases individually. Decode always consumes the previous reference token,
 even after a candidate greedy mismatch, to keep later comparisons on the same
-prefix. Numerical mismatches remain failures but allow diagnostic replay;
+prefix. Failed numerical gates remain failures but allow diagnostic replay;
 execution failures stop the run. A completion failure forbids abort/reuse.
 This is not the serving coordinator or a mixed-arrival benchmark. Its per-case
 PyTorch memory peaks include the fixed resident KV pool and attention workspaces.
+The same checker supports `--mode hf-cached` for reference repeatability and
+`--mode hf-full-prefix` for shape-dependent HF sensitivity, with no paged pool
+or FlashInfer requirement in those modes. Each report records per-step gates,
+near-tie warnings, and observed metric maxima; no automatic tolerance adjustment
+occurs. CPU metric work and these sequential runs are not serving benchmarks.
 
 ## Expected bottlenecks and how to distinguish them
 
